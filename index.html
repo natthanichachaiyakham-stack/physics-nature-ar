@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Physics Explorer AR – ธรรมชาติของฟิสิกส์</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<script>
+// เปิดจาก LINE: สั่งให้ LINE เปิดลิงก์ในเบราว์เซอร์ของเครื่อง (กล้องใช้ได้แน่นอนกว่า)
+(function () { try {
+  var ua = navigator.userAgent || '';
+  if (/ Line\//i.test(ua) && !/openExternalBrowser=1/.test(location.search)) {
+    location.replace(location.href.split('#')[0] + (location.search ? '&' : '?') + 'openExternalBrowser=1');
+  }
+} catch (e) {} })();
+</script>
+<script>
+// เครื่องรุ่นเก่า: เติมคำสั่งวาดกรอบมุมมนที่ป้ายตัวเลขใช้
+if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.roundRect) {
+  CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+    r = Math.min(typeof r === 'number' ? r : (r && r[0]) || 0, w / 2, h / 2);
+    this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r);
+    this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); return this;
+  };
+}
+</script>
+<!-- iPhone/Android รุ่นเก่าที่ยังไม่รองรับ import map -->
+<script async src="https://cdn.jsdelivr.net/npm/es-module-shims@1.8.3/dist/es-module-shims.js"></script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/",
+    "mindar-image-three": "https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-three.prod.js"
+  }
+}
+</script>
+<style>
+  :root {
+    --panel: rgba(28, 38, 64, 0.94);
+    --panel-solid: #1c2640;
+    --line: rgba(255,255,255,0.14);
+    --text: #ffffff;
+    --muted: #9fb4d8;
+    --tab-on: #3373e6;
+    --tab-off: #4d5466;
+    --momentum: #33d9ff;
+    --force: #ff3333;
+    --dp: #ffd91a;
+    --orange: #ff7326;
+    --good: #4ade80;
+    --bad: #f87171;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--text);
+    font-family: "Sarabun", "Thonburi", "Tahoma", sans-serif; overflow: hidden; }
+  #ar { position: fixed; inset: 0; }
+
+  /* หน้าเริ่มต้น */
+  #start { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; padding: 32px 24px;
+    background: radial-gradient(circle at 50% 30%, #2a3b66, #101729 70%); text-align: center; }
+  #start h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 700; }
+  #start .sub { margin: 0; color: var(--muted); font-size: 18px; max-width: 26em; line-height: 1.5; }
+  .markers { display: flex; gap: 10px; margin: 6px 0; }
+  .markers span { width: 46px; height: 46px; border-radius: 10px; border: 3px solid #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: 24px; }
+  #startBtn { font: inherit; font-size: 22px; font-weight: 700; color: #fff; background: var(--force);
+    border: 0; border-radius: 14px; padding: 14px 40px; cursor: pointer; }
+  #startMsg { color: var(--bad); font-size: 16px; min-height: 1.4em; max-width: 24em; }
+  #start .small { color: var(--muted); font-size: 14px; }
+
+  /* แถบสถานะด้านบน */
+  #chip { position: fixed; z-index: 20; top: calc(env(safe-area-inset-top, 0px) + 10px); left: 50%;
+    transform: translateX(-50%); background: var(--panel); border-radius: 999px;
+    padding: 8px 16px; font-size: 16px; display: none; align-items: center; gap: 8px; white-space: nowrap; }
+  #chip .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); }
+  #chip.found .dot { background: var(--good); }
+
+  #slowBtn, #soundBtn { position: fixed; z-index: 21; top: calc(env(safe-area-inset-top, 0px) + 54px);
+    display: none; font: inherit; font-size: 16px; color: #fff; background: var(--panel);
+    border: 2px solid transparent; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+  #slowBtn { right: 12px; }
+  #soundBtn { left: 12px; }
+  #slowBtn.on { border-color: var(--dp); color: var(--dp); }
+  #confetti { position: fixed; inset: 0; z-index: 25; pointer-events: none; width: 100%; height: 100%; }
+
+  /* แผงควบคุมด้านล่าง */
+  #panel { position: fixed; z-index: 20; left: 50%; transform: translateX(-50%);
+    bottom: 0; width: min(100%, 620px); max-height: 44vh; display: none; flex-direction: column;
+    background: var(--panel); border-radius: 18px 18px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #panel.collapsed .body { display: none; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px 8px; border-bottom: 1px solid var(--line); }
+  .head h2 { margin: 0; font-size: 19px; font-weight: 700; color: #b3d9ff; }
+  .head button { font: inherit; font-size: 15px; color: #fff; background: var(--tab-off); border: 0;
+    border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+  .body { overflow-y: auto; padding: 10px 14px 14px; -webkit-overflow-scrolling: touch; }
+  .scene { display: none; }
+  .scene.on { display: block; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button, .btn { font: inherit; font-size: 16px; color: #fff; background: var(--tab-off);
+    border: 0; border-radius: 10px; padding: 9px 10px; cursor: pointer; flex: 1; }
+  .tabs button.on, .btn.on { background: var(--tab-on); }
+  .btn.go { background: #d93333; font-weight: 700; font-size: 18px; }
+  .btn:disabled { opacity: 0.5; }
+  .row { display: flex; gap: 8px; margin: 8px 0; }
+  label.sl { display: block; margin: 6px 0 2px; font-size: 16px; }
+  input[type=range] { width: 100%; accent-color: var(--tab-on); height: 28px; }
+  .info { font-size: 16px; line-height: 1.55; margin: 8px 0; white-space: pre-line; }
+  .msg { font-size: 16px; font-weight: 700; margin: 6px 0; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .orange { color: var(--orange); }
+  canvas.graph { width: 100%; height: 190px; display: block; background: rgba(0,0,0,0.25);
+    border-radius: 10px; margin: 8px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 6px; }
+  th, td { border: 1px solid var(--line); padding: 4px 5px; text-align: center; }
+  th { color: var(--muted); font-weight: 600; }
+  tr.best td { color: var(--good); font-weight: 700; }
+  .tablewrap { overflow-x: auto; }
+
+  /* แบบทดสอบ */
+  .q { font-size: 18px; line-height: 1.5; margin: 6px 0 10px; }
+  .choice { display: block; width: 100%; text-align: left; font: inherit; font-size: 17px; color: #fff;
+    background: var(--tab-off); border: 0; border-radius: 10px; padding: 10px 12px; margin: 6px 0; cursor: pointer; }
+  .choice.right { background: #1f9d55; }
+  .choice.wrong { background: #c53030; }
+  .score { font-size: 28px; font-weight: 700; text-align: center; margin: 14px 0 6px; }
+
+  /* เช็กลิสต์ */
+  .check { display: flex; gap: 10px; align-items: center; padding: 9px 10px; margin: 6px 0;
+    border-radius: 10px; background: var(--tab-off); font-size: 16px; cursor: pointer; }
+  .check input { width: 22px; height: 22px; accent-color: var(--good); }
+  .check.done { background: #1f7a45; }
+  .warn { color: var(--bad); font-weight: 600; }
+
+  /* ===== ส่วนเสริม: ทุกเครื่องเข้าได้ + ความรู้ ===== */
+  #start3dBtn { font: inherit; font-size: 19px; font-weight: 700; color: #fff; background: #3373e6;
+    border: 0; border-radius: 14px; padding: 12px 26px; cursor: pointer; }
+  #start3dBtn.hl { box-shadow: 0 0 0 4px #ffd91a; }
+  #start .modesNote { color: var(--muted); font-size: 14px; max-width: 26em; margin-top: -8px; }
+  #iab { display: none; max-width: 26em; background: #3a2a10; border: 2px solid #ffb020; border-radius: 14px;
+    padding: 12px 14px; font-size: 15px; line-height: 1.5; text-align: left; }
+  #iab b { color: #ffd91a; }
+  #iab .row2 { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  #iab button, #iab a { font: inherit; font-size: 15px; color: #fff; background: #4d5466; border: 0; border-radius: 10px;
+    padding: 8px 12px; text-decoration: none; cursor: pointer; }
+  #liteRow { color: var(--muted); font-size: 14px; display: flex; gap: 8px; align-items: center; }
+  #liteRow input { width: 20px; height: 20px; accent-color: #ffd91a; }
+  #tools { position: fixed; z-index: 21; left: 64px; top: calc(env(safe-area-inset-top, 0px) + 54px);
+    display: none; flex-direction: row; gap: 6px; }
+  #tools button { font: inherit; font-size: 14px; color: #fff; background: var(--panel); border: 2px solid rgba(255,217,26,0.6);
+    border-radius: 999px; padding: 6px 12px; cursor: pointer; text-align: left; }
+  #viewTabs { position: fixed; z-index: 22; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 50%; transform: translateX(-50%);
+    display: none; gap: 6px; background: var(--panel); border-radius: 999px; padding: 5px; max-width: calc(100% - 16px); overflow-x: auto; }
+  #viewTabs button, #viewTabs a { font: inherit; font-size: 14px; color: #fff; background: var(--tab-off); border: 0; border-radius: 999px;
+    padding: 6px 9px; white-space: nowrap; cursor: pointer; text-decoration: none; flex: none; }
+  #viewTabs button.on { background: var(--tab-on); }
+  #hint3d { position: fixed; z-index: 21; left: 50%; top: 40%; transform: translate(-50%, -50%); pointer-events: none;
+    background: rgba(15,22,40,0.85); border-radius: 14px; padding: 10px 16px; font-size: 16px; display: none; transition: opacity 1s; text-align: center; }
+  #sheet { position: fixed; inset: 0; z-index: 40; display: none; background: rgba(5,10,20,0.6); align-items: flex-end; justify-content: center; }
+  #sheet.on { display: flex; }
+  #sheet .card { width: min(100%, 640px); max-height: 86vh; background: #18223a; border-radius: 18px 18px 0 0; display: flex; flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom, 0px); }
+  #sheet .sh { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
+  #sheet .sh { flex-wrap: wrap; }
+  #sheet .sh h3 { margin: 0; flex: 1 1 150px; font-size: 18px; color: #ffd91a; }
+  #sheet .sh button { font: inherit; font-size: 15px; color: #fff; background: #4d5466; border: 0; border-radius: 10px; padding: 6px 10px; cursor: pointer; }
+  #shBody { overflow-y: auto; padding: 10px 14px 18px; -webkit-overflow-scrolling: touch; font-size: 16px; line-height: 1.6; }
+  .kc { background: #222e4b; border-radius: 14px; padding: 10px 12px; margin: 10px 0; }
+  .kc h4 { margin: 0 0 4px; font-size: 17px; color: #b3d9ff; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+  .kc h4 button { font: inherit; font-size: 13px; color: #fff; background: #4d5466; border: 0; border-radius: 8px; padding: 3px 8px; cursor: pointer; flex: none; }
+  .kc .eq { display: block; text-align: center; font-size: 19px; color: #ffd91a; margin: 6px 0; }
+  .kc .tag { display: inline-block; font-size: 12px; color: #101729; background: #ffd91a; border-radius: 6px; padding: 0 6px; margin-right: 6px; }
+  .kc canvas { width: 100%; height: 190px; display: block; background: rgba(0,0,0,0.25); border-radius: 10px; margin: 6px 0; }
+  .kc .opts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .kc .opts button { font: inherit; font-size: 14px; color: #fff; background: #4d5466; border: 0; border-radius: 8px; padding: 6px 9px; cursor: pointer; }
+  .kc .opts button.on { background: #3373e6; }
+  .steps div { opacity: 0; transform: translateY(6px); animation: stepIn 0.5s forwards; padding: 3px 0; }
+  @keyframes stepIn { to { opacity: 1; transform: none; } }
+  .why { background: #222e4b; border-left: 4px solid #ffd91a; border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+  .why b { color: #ffd91a; }
+  #toast { position: fixed; z-index: 45; left: 50%; bottom: 55vh; transform: translateX(-50%); background: rgba(15,22,40,0.95);
+    border: 2px solid #ffd91a; border-radius: 12px; padding: 8px 14px; font-size: 15px; display: none; max-width: 90vw; text-align: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+  .chips button { font: inherit; font-size: 14px; color: #fff; background: var(--tab-off); border: 0; border-radius: 999px;
+    padding: 6px 11px; cursor: pointer; }
+  .chips button.on { background: var(--tab-on); box-shadow: 0 0 0 2px #b3d9ff inset; }
+  #sceneA .tabs { flex-wrap: wrap; }
+  #sceneA .tabs button { flex: 1 1 22%; font-size: 15px; padding: 8px 6px; }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+    #panel { left: auto; right: 0; transform: none; top: 0; bottom: 0; width: min(46vw, 440px); max-height: none;
+      border-radius: 18px 0 0 18px; padding-bottom: 0; }
+    #panel .body { padding-bottom: env(safe-area-inset-bottom, 8px); }
+    #slowBtn { right: calc(min(46vw, 440px) + 12px); }
+    #viewTabs, #chip { left: calc((100% - min(46vw, 440px)) / 2); max-width: calc(100% - min(46vw, 440px) - 16px); }
+    #toast { left: calc((100% - min(46vw, 440px)) / 2); bottom: 20vh; }
+    #hint3d { left: calc((100% - min(46vw, 440px)) / 2); }
+    #viewTabs { transform: translateX(-50%); }
+  }
+  #zoom3d { position: fixed; z-index: 21; right: 10px; bottom: calc(44vh + 12px); display: flex; flex-direction: column; gap: 6px; }
+  #zoom3d button { width: 46px; height: 46px; border-radius: 50%; border: 0; font-size: 24px; font-weight: 700; color: #fff;
+    background: rgba(20,30,55,0.85); box-shadow: 0 2px 8px rgba(0,0,0,0.4); cursor: pointer; }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) { #zoom3d { right: calc(min(46vw, 440px) + 12px); bottom: 16px; } }
+  #lblLayer { position: fixed; inset: 0; z-index: 12; pointer-events: none; overflow: hidden; }
+  #lblLayer .lbl:not(.dot) { background-color: rgba(6,10,22,0.94) !important; }
+  #lblLayer .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; max-width: calc(100vw - 12px); overflow: hidden; text-overflow: ellipsis; text-align: center; font-weight: 700; line-height: 1.25;
+    padding: 0.14em 0.55em; border-radius: 0.6em; background: rgba(6,10,22,0.94); border: 1.5px solid rgba(255,255,255,0.35);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.55); text-shadow: 0 1px 0 #000; -webkit-font-smoothing: antialiased; letter-spacing: 0.01em;
+    font-family: Sarabun, sans-serif; will-change: transform; }
+  @media (max-width: 379px) { #tools { left: 58px; gap: 4px; } #tools button { font-size: 13px; padding: 6px 8px; } #slowBtn { padding-left: 8px; padding-right: 8px; } }
+  button, a, input, label, .chips button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:active, .chips button:active { transform: scale(0.96); filter: brightness(1.15); }
+  #panel .body { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  #lblLayer { contain: strict; } #lblLayer .lbl { contain: layout style; }
+  #ar canvas { touch-action: none; }
+  .scene.on { animation: scIn 0.32s cubic-bezier(.2,.8,.2,1); }
+  @keyframes scIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  #sheet.on .card { animation: shUp 0.34s cubic-bezier(.2,.9,.25,1.05); }
+  @keyframes shUp { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  #fxMenu { animation: shUp 0.22s ease-out; }
+  #hud { position: fixed; z-index: 13; left: 8px; right: 66px; bottom: 46vh; display: none; flex-wrap: wrap; gap: 4px 6px; pointer-events: none;
+    max-height: 54px; overflow: hidden; }
+  #hud .hi { display: flex; align-items: center; gap: 5px; background: rgba(6,10,22,0.9); border: 1px solid rgba(255,255,255,0.25); border-radius: 999px;
+    padding: 2px 9px 2px 5px; font: 700 13px/1.3 Sarabun, sans-serif; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  #hud .hi i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; flex: none; }
+  #lblLayer .lbl.dot { font-size: 0 !important; width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2.5px solid #fff; box-shadow: 0 0 0 2px rgba(0,0,0,0.35); }
+  @media (prefers-reduced-motion: reduce) { .scene.on, #sheet.on .card, #fxMenu { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+  .ar3 { display: block; max-width: 26em; text-decoration: none; color: #fff; background: rgba(255,217,26,0.12); border: 2px solid #ffd91a; border-radius: 14px; padding: 10px 14px; }
+  .ar3 b { display: block; color: #ffd91a; font-size: 18px; }
+  .ar3 span { display: block; color: #d8e2f5; font-size: 14px; line-height: 1.45; margin-top: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  .chip { font: inherit; font-size: 14px; color: #fff; background: var(--tab-off); border: 0; border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+  .chip.on { background: var(--tab-on); }
+  .tabs button { font-size: 14px; }
+  table { font-size: 12.5px; }
+  /* แถบเลือกสื่อ AR 1–5 */
+  .modes { display: flex; gap: 4px; padding: 8px 10px 0; }
+  .modes button { flex: 1; font: inherit; font-size: 13px; line-height: 1.2; color: #fff; background: var(--tab-off); border: 0; border-radius: 10px 10px 0 0; padding: 7px 2px; cursor: pointer; }
+  .modes button b { display: block; font-size: 15px; }
+  .modes button.on { background: var(--tab-on); }
+  .sub2 { display: flex; gap: 6px; margin: 4px 0 8px; }
+  .sub2 button { flex: 1; font: inherit; font-size: 14px; color: #fff; background: #343b4d; border: 1px solid var(--line); border-radius: 999px; padding: 6px 4px; cursor: pointer; }
+  .sub2 button.on { background: #ffd91a; color: #1c2640; font-weight: 700; }
+  .step { display: flex; gap: 10px; align-items: flex-start; }
+  .step .n { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #ffd91a; color: #1c2640; font-weight: 700; display: grid; place-items: center; font-size: 18px; }
+  .cost td:first-child { text-align: left; }
+  .stepper { display: inline-flex; gap: 4px; align-items: center; }
+  .stepper button { font: inherit; width: 30px; height: 28px; border: 0; border-radius: 8px; background: var(--tab-off); color: #fff; font-size: 18px; cursor: pointer; }
+  .stepper span { min-width: 22px; display: inline-block; }
+  input[type=number] { font: inherit; font-size: 18px; width: 110px; padding: 6px 8px; border-radius: 10px; border: 0; }
+  .big { font-size: 22px; font-weight: 700; }
+
+  /* ===== Physics Explorer AR ===== */
+  #start { background: radial-gradient(circle at 50% 25%, #3b2a7a, #141030 55%, #07070f 100%); }
+  #start .logo { font-size: 56px; line-height: 1; filter: drop-shadow(0 0 18px rgba(170,120,255,0.8)); animation: spinLogo 8s linear infinite; }
+  @keyframes spinLogo { to { transform: rotate(360deg); } }
+  #start h1 { background: linear-gradient(90deg, #7dd3fc, #c4b5fd, #f0abfc, #fde68a); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .markers span { border-color: #c4b5fd; }
+  .stage { font-size: 13px; color: #c4b5fd; background: rgba(124,58,237,0.18); border: 1px solid rgba(196,181,253,0.35); border-radius: 10px; padding: 4px 10px; margin-bottom: 8px; }
+  .era { background: linear-gradient(135deg, rgba(37,99,235,0.22), rgba(124,58,237,0.22)); border: 1px solid rgba(196,181,253,0.35); border-radius: 14px; padding: 10px 12px; margin: 8px 0; font-size: 16px; line-height: 1.55; }
+  .era .yr { display: inline-block; font-size: 13px; font-weight: 700; color: #1c1240; background: #fde68a; border-radius: 999px; padding: 1px 10px; margin-bottom: 4px; }
+  .era .tg { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+  .era .tg.old { background: #f59e0b; color: #1c1240; } .era .tg.new { background: #22d3ee; color: #0b1730; }
+  .era h4 { margin: 2px 0 4px; font-size: 19px; color: #fff; }
+  .era .idea { color: #e2e8f0; }
+  .era .lesson { margin-top: 6px; color: #fde68a; font-size: 15px; }
+  .box2 { background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; margin: 10px 0; }
+  .qs { margin: 4px 0; padding-left: 22px; font-size: 15.5px; line-height: 1.55; }
+  .qs li { margin: 4px 0; }
+  .qs li.done { color: #4ade80; }
+  .acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+  .acts button { font: inherit; font-size: 15px; font-weight: 700; color: #fff; border: 0; border-radius: 14px; padding: 8px 2px; cursor: pointer;
+    background: linear-gradient(180deg, #4f46e5, #3730a3); box-shadow: 0 3px 0 #1e1b4b; }
+  .acts button span { display: block; font-size: 24px; line-height: 1.2; }
+  .acts button:disabled { opacity: 0.45; }
+  .meters { display: grid; grid-template-columns: 1fr; gap: 5px; margin: 6px 0; font-size: 14.5px; }
+  .meter { display: grid; grid-template-columns: 7.2em 1fr auto; gap: 8px; align-items: center; }
+  .meter .bar { height: 12px; background: rgba(255,255,255,0.1); border-radius: 999px; overflow: hidden; position: relative; }
+  .meter .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; transition: width 0.4s; }
+  .meter .bar i.b { background: #4ade80; opacity: 0.85; height: 50%; top: 50%; }
+  .meter .v { min-width: 4.8em; text-align: right; color: #e2e8f0; font-weight: 600; }
+  .card2 { font-size: 18px; line-height: 1.5; background: linear-gradient(135deg, rgba(234,179,8,0.18), rgba(249,115,22,0.18)); border: 1px solid rgba(253,230,138,0.45);
+    border-radius: 14px; padding: 10px 12px; margin: 8px 0; min-height: 3.2em; }
+  .chips.big2 button { font-size: 15px; padding: 9px 12px; }
+  .chips button.ok { background: #16a34a; } .chips button.no { background: #b91c1c; }
+  .ana { background: #222e4b; border-radius: 14px; padding: 10px 12px; margin: 8px 0; cursor: pointer; border: 1px solid var(--line); }
+  .ana b { color: #fde68a; } .ana .to { display: none; margin-top: 6px; color: #7dd3fc; }
+  .ana.open { border-color: #7dd3fc; } .ana.open .to { display: block; }
+  .topic { font-size: 22px; font-weight: 700; text-align: center; padding: 12px; margin: 8px 0; border-radius: 14px;
+    background: linear-gradient(135deg, rgba(124,58,237,0.35), rgba(37,99,235,0.35)); border: 1px solid rgba(196,181,253,0.5); }
+  .btn.eraOld { background: linear-gradient(180deg, #d97706, #92400e); font-weight: 700; }
+  .btn.eraNew { background: linear-gradient(180deg, #0891b2, #155e75); font-weight: 700; }
+  .btn small { font-weight: 400; font-size: 12px; opacity: 0.9; }
+  .modes button { font-size: 12px; }
+  .stars { font-size: 22px; letter-spacing: 2px; text-align: center; margin: 4px 0; }
+  .rank { text-align: center; font-size: 20px; font-weight: 800; color: #fde68a; margin: 6px 0; }
+
+</style>
+<meta name="theme-color" content="#141030">
+<meta name="description" content="สื่อ AR ธรรมชาติของฟิสิกส์ ฟิสิกส์ ม.4 กิจกรรมกล่องปริศนา ไทม์แมชชีนฟิสิกส์ ยุคฟิสิกส์ และด่านทดสอบ">
+</head>
+<body>
+<div id="ar"></div>
+
+<div id="start">
+  <div class="logo">⚛️</div>
+  <h1>Physics Explorer AR</h1>
+  <p class="sub">ธรรมชาติของฟิสิกส์ · ฟิสิกส์ ม.4 หน่วยที่ 1<br>ส่องกล้องไปที่บัตร AR ของกลุ่ม แล้วเลือกสื่อ AR 1–5 ที่แถบด้านล่าง</p>
+  <div class="markers"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+  <button id="startBtn">เปิดกล้อง</button>
+  <div id="startMsg"></div>
+  <button id="start3dBtn">ดูแบบ 3 มิติ (ไม่ต้องใช้กล้อง)</button>
+  <div class="modesNote">ไม่มีบัตร ไม่ให้สิทธิ์กล้อง หรือใช้คอมพิวเตอร์/โปรเจกเตอร์ ให้กดปุ่มสีฟ้า ใช้ได้ครบทุกอย่าง</div>
+  <div id="iab"></div>
+  <label id="liteRow"><input type="checkbox" id="liteChk"> เครื่องช้าหรือร้อน: เปิดโหมดประหยัด</label>
+  <div class="small">เมื่อเบราว์เซอร์ถาม ให้กด “อนุญาต” ใช้กล้อง</div>
+</div>
+
+<div id="chip"><span class="dot"></span><span id="chipText">ส่องกล้องไปที่บัตร AR</span></div>
+<button id="slowBtn">🐢 ช้า</button>
+<button id="soundBtn">🔊</button>
+<canvas id="confetti"></canvas>
+<div id="tools"><button id="knowBtn">📘 ความรู้</button><button id="whyBtn">💡 วิธีคิด</button></div>
+<div id="viewTabs"></div>
+<div id="hint3d">ลากนิ้วเพื่อหมุน · บีบสองนิ้วเพื่อซูม<br>แตะปุ่มด้านล่างเพื่อเปลี่ยนสื่อ</div>
+<div id="toast"></div>
+<div id="sheet"><div class="card"><div class="sh"><h3 id="shTitle"></h3><button id="shVoice" title="เปลี่ยนแบบเสียงพูด">👸 เจ้าหญิง</button><button id="shSpeak">🔈 อ่านให้ฟัง</button><button id="shClose">✕</button></div><div id="shBody"></div></div></div>
+
+<div id="panel">
+  <div class="modes" id="modes">
+    <button data-m="0" class="on"><b>AR 1</b>ย้อนเวลา</button>
+    <button data-m="1"><b>AR 2</b>กล่องปริศนา</button>
+    <button data-m="2"><b>AR 3</b>ไขปริศนา</button>
+    <button data-m="3"><b>AR 4</b>ยุคฟิสิกส์</button>
+    <button data-m="4"><b>AR 5</b>ด่านทดสอบ</button>
+  </div>
+  <div class="head"><h2 id="panelTitle"></h2><button id="collapseBtn">ย่อ</button></div>
+  <div class="body">
+
+    <!-- AR 1 ไทม์แมชชีนฟิสิกส์ (ขั้นสร้างความสนใจ) -->
+    <div class="scene" id="s1">
+      <div class="stage">ขั้นที่ 1 สร้างความสนใจ · ที่มาของความรู้ทางวิทยาศาสตร์</div>
+      <div class="chips" id="eraChips"></div>
+      <div class="era" id="eraCard"></div>
+      <div class="row"><button class="btn" id="eraPrev">◀ ยุคก่อน</button><button class="btn go" id="eraTour">⏩ เดินทางข้ามเวลา</button><button class="btn" id="eraNext">ยุคถัดไป ▶</button></div>
+      <div id="galBox" class="box2">
+        <div class="q">🤔 <b>ทายก่อน:</b> ปล่อยลูกเหล็กหนัก 10 kg กับลูกเหล็กเล็ก 1 kg จากที่สูงเท่ากันพร้อมกัน (ไม่คิดแรงต้านอากาศ) ลูกไหนถึงพื้นก่อน?</div>
+        <div class="chips" id="galPick"><button data-p="0">ลูกหนักถึงก่อน</button><button data-p="1">ลูกเบาถึงก่อน</button><button data-p="2">ถึงพร้อมกัน</button></div>
+        <button class="btn go" id="galGo" style="width:100%">ปล่อยลูกเหล็ก!</button>
+        <div class="msg" id="galMsg"></div>
+      </div>
+      <div class="box2">
+        <div class="msg" style="color:#ffd91a">💬 คำถามชวนคิด (อภิปรายในกลุ่ม)</div>
+        <ol class="qs" id="discQ"></ol>
+      </div>
+    </div>
+
+    <!-- AR 2 กล่องปริศนา (ขั้นสำรวจและค้นหา) -->
+    <div class="scene" id="s2">
+      <div class="stage">ขั้นที่ 2 สำรวจและค้นหา · กิจกรรมกล่องปริศนา (Mysterious boxes)</div>
+      <div class="chips" id="boxChips"></div>
+      <div class="msg muted" id="boxNote">กล่องโลหะปิดผนึก เปิดไม่ได้ ข้างในมีวัตถุ 1 ชิ้น ใช้การยก เขย่า พลิก เอียง เพื่อหาว่าเป็นอะไร</div>
+      <div class="acts">
+        <button id="aLift"><span>🏋️</span>ยก</button>
+        <button id="aShake"><span>🫨</span>เขย่า</button>
+        <button id="aFlip"><span>🔄</span>พลิก</button>
+        <button id="aTilt"><span>↗️</span>เอียง</button>
+      </div>
+      <div class="meters" id="meters"></div>
+      <div class="tablewrap"><table id="obsTable"></table></div>
+      <div class="box2">
+        <div class="msg">🧠 สมมติฐานของกลุ่ม: วัตถุในกล่องน่าจะเป็น…</div>
+        <div class="chips" id="hypChips"></div>
+        <div class="row"><button class="btn go" id="xrayBtn">🔍 ตรวจด้วยรังสีเอกซ์</button><button class="btn" id="cmpBtn">🔁 กล่องเทียบ</button></div>
+        <div class="msg" id="boxMsg"></div>
+      </div>
+      <div class="box2" id="cmpBox" style="display:none">
+        <div class="msg" style="color:#4ade80">🔁 กล่องเทียบ (ขั้นขยายความรู้)</div>
+        <div class="info">ใส่วัตถุที่คิดว่าเป็นคำตอบลงในกล่องโลหะแบบเดียวกัน แล้วทำแบบเดียวกันทั้งสองกล่อง ถ้าผลคล้ายกัน แสดงว่าอาจเป็นวัตถุเดียวกัน</div>
+        <div class="chips" id="cmpChips"></div>
+      </div>
+      <div class="row"><button class="btn" id="shuffleBtn">🔀 สุ่มของในกล่องใหม่</button></div>
+    </div>
+
+    <!-- AR 3 ไขปริศนา (ขั้นอธิบายและลงข้อสรุป) -->
+    <div class="scene" id="s3">
+      <div class="stage">ขั้นที่ 3 อธิบายและลงข้อสรุป · กล่องปริศนาเปรียบได้กับการได้มาซึ่งความรู้</div>
+      <div class="sub2" id="s3Tabs"><button data-t="0" class="on">ทักษะที่ใช้</button><button data-t="1">เปรียบเทียบ</button><button data-t="2">วิธีการทางวิทยาศาสตร์</button></div>
+      <div id="s3a">
+        <div class="msg muted">สิ่งที่กลุ่มทำกับกล่องปริศนา ตรงกับกระบวนการทางวิทยาศาสตร์ข้อใด? ทำถูก บันไดจะสว่างขึ้นทีละขั้น</div>
+        <div class="card2" id="skCard"></div>
+        <div class="chips big2" id="skPick"></div>
+        <div class="msg" id="skMsg"></div>
+      </div>
+      <div id="s3b" style="display:none">
+        <div class="msg muted">แตะการ์ดเพื่อพลิกดูว่า สิ่งในกิจกรรมกล่องปริศนา เปรียบได้กับอะไรในการค้นหาความรู้ทางวิทยาศาสตร์</div>
+        <div id="anaList"></div>
+      </div>
+      <div id="s3c" style="display:none">
+        <div class="msg muted">แตะขั้นตอนของวิธีการทางวิทยาศาสตร์ให้ถูกลำดับ 1 → 5</div>
+        <div class="chips big2" id="smPick"></div>
+        <ol class="qs" id="smDone"></ol>
+        <div class="msg" id="smMsg"></div>
+      </div>
+    </div>
+
+    <!-- AR 4 ยุคฟิสิกส์ + เทคโนโลยี (ใบงานที่ 1.1) -->
+    <div class="scene" id="s4">
+      <div class="stage">ใบงานที่ 1.1 · ฟิสิกส์ยุคเก่า–ยุคใหม่ และฟิสิกส์กับเทคโนโลยี</div>
+      <div class="sub2" id="s4Tabs"><button data-t="0" class="on">จัดยุคฟิสิกส์</button><button data-t="1">ฟิสิกส์ ⇄ เทคโนโลยี</button></div>
+      <div id="s4a">
+        <div class="msg muted">สิ่งที่ศึกษาต่อไปนี้อยู่ในยุคใด? ส่งเข้าประตูให้ถูก (16 เรื่อง)</div>
+        <div class="topic" id="topic"></div>
+        <div class="row"><button class="btn eraOld" id="toOld">⏳ ยุคเก่า<br><small>ก่อน ค.ศ. 1900</small></button><button class="btn eraNew" id="toNew">🚀 ยุคใหม่<br><small>หลัง ค.ศ. 1900</small></button></div>
+        <div class="msg" id="topMsg"></div>
+        <div class="tablewrap"><table id="topTable"></table></div>
+      </div>
+      <div id="s4b" style="display:none">
+        <div class="msg muted">ความรู้ฟิสิกส์ทำให้เกิดเทคโนโลยี และเทคโนโลยีก็ช่วยค้นหาความรู้ใหม่ แตะเพื่อดูแบบจำลอง 3 มิติ</div>
+        <div class="chips" id="techChips"></div>
+        <div class="era" id="techCard"></div>
+      </div>
+    </div>
+
+    <!-- AR 5 ด่านทดสอบ (ขั้นประเมินผล) -->
+    <div class="scene" id="s5">
+      <div class="stage">ขั้นที่ 5 ประเมินผล · ตอบถูกได้ดาว เก็บดาวเปิดหีบสมบัติ</div>
+      <div id="quizBox"></div>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = (id) => document.getElementById(id);
+const N = (x) => Math.round(x).toLocaleString('en-US');
+const F1 = (x) => x.toFixed(1), F2 = (x) => x.toFixed(2), F3 = (x) => x.toFixed(3);
+
+// ---------- ตัวช่วยสร้างวัตถุ 3 มิติ ----------
+// วัสดุแบบเบาเครื่อง (คำนวณแสงน้อยกว่าแบบ PBR ราว 2–3 เท่า) แต่ยังเงาตามค่าความหยาบเดิม
+function mat(color, opts = {}) {
+  const { roughness = 0.6, metalness, envMapIntensity, ...rest } = opts;
+  return new THREE.MeshPhongMaterial({ color, shininess: Math.round((1 - roughness) * 90) + 4, specular: 0x262626, ...rest });
+}
+
+function makeArrow(color) {
+  const g = new THREE.Group();
+  const m = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 12), m);
+  const head = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 16), m);
+  shaft.renderOrder = head.renderOrder = 5;
+  g.add(shaft, head);
+  g.visible = false;
+  g.setTo = (x, y, z, len, thick = 0.012) => {
+    const L = Math.abs(len);
+    if (L < 0.01) { g.visible = false; return; }
+    g.visible = true;
+    g.position.set(x, y, z);
+    g.rotation.set(0, 0, len >= 0 ? -Math.PI / 2 : Math.PI / 2);
+    const hl = Math.min(0.06, L * 0.5), sl = L - hl;
+    shaft.scale.set(thick, sl, thick); shaft.position.y = sl / 2;
+    head.scale.set(thick * 2.4, hl, thick * 2.4); head.position.y = sl + hl / 2;
+  };
+  g.setOpacity = (o) => { m.opacity = o; };
+  return g;
+}
+
+const LBL_SCALE = 1.5;   // ขยายป้ายตัวเลขให้อ่านง่ายบนจอโทรศัพท์
+// ป้ายตัวเลขแสดงเป็นตัวหนังสือจริงของเว็บ (HTML) ลอยตามวัตถุ → คมชัดทุกระยะ ไม่เบลอเหมือนภาพ
+const LBLS = [];
+let lblLayer = null, hudEl = null;
+function makeLabel(color = '#ffffff', width = 0.55) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
+  width *= LBL_SCALE;
+  s.scale.set(width, width / 8, 1);
+  s.renderOrder = 10;
+  s.visible = false;
+  if (!lblLayer) { lblLayer = document.createElement('div'); lblLayer.id = 'lblLayer'; document.body.appendChild(lblLayer); hudEl = document.createElement('div'); hudEl.id = 'hud'; document.body.appendChild(hudEl); }
+  const el = document.createElement('div'); el.className = 'lbl'; el.style.display = 'none'; lblLayer.appendChild(el);
+  s.userData.el = el; s.userData.shown = false; LBLS.push(s);
+  let last = null;
+  s.setText = (t, col) => {
+    const key = t + '|' + (col || color);
+    if (key === last) return;
+    last = key;
+    if (!t) { s.visible = false; return; }
+    s.visible = true;
+    el.textContent = t; el.style.color = col || color;
+  };
+  return s;
+}
+const _lv = new THREE.Vector3(), _lu = new THREE.Vector3(), _lw = new THREE.Vector3(), _lt = new THREE.Vector3();
+
+// แถบสรุปค่า (HUD): แสดงตัวเลขของวัตถุที่กำลังเคลื่อนที่ เรียงเป็นแถวเหนือแผงควบคุม พร้อมจุดสีตรงกับจุดบนวัตถุ
+let HUD_ON = true;
+try { HUD_ON = localStorage.getItem('arHud') !== '0'; } catch (e) {}
+let hudPosT = 0;
+function updateHud(vis, nowT) {
+  if (!hudEl) return;
+  const items = HUD_ON ? vis.filter((v) => v.s.userData.dyn && v.el.textContent) : [];
+  hudEl.style.display = items.length ? 'flex' : 'none';
+  if (!items.length) return;
+  if (nowT - hudPosT > 300) {
+    hudPosT = nowT;
+    const p = document.getElementById('panel'), W = innerWidth, H = innerHeight;
+    let bottom = 8, right = 8;
+    if (p && getComputedStyle(p).display !== 'none') { const pr = p.getBoundingClientRect(); if (pr.height >= H * 0.85 && pr.left > W * 0.3) right = W - pr.left + 8; else bottom = H - pr.top + 6; }
+    hudEl.style.bottom = bottom + 'px'; hudEl.style.right = (right + 58) + 'px';
+  }
+  const want = items.map((v) => v.s);
+  if (hudEl._list === undefined || hudEl._list.length !== want.length || hudEl._list.some((x, k) => x !== want[k])) {
+    hudEl._list = want; hudEl.innerHTML = '';
+    for (const s of want) { const d = document.createElement('div'); d.className = 'hi'; d.innerHTML = '<i></i><span></span>'; hudEl.appendChild(d); s.userData.hud = d; s.userData.hk = ''; }
+  }
+  // ถ้าหลายวัตถุใช้สีเดียวกัน ให้จุดคนละสี จะได้จับคู่จุดบนวัตถุกับแถบได้ไม่สับสน
+  const PAL = ['rgb(51, 217, 255)', 'rgb(255, 169, 77)', 'rgb(74, 222, 128)', 'rgb(244, 114, 182)', 'rgb(250, 204, 21)', 'rgb(167, 139, 250)', 'rgb(248, 113, 113)'], used = new Set();
+  for (const s of want) {
+    let dc = s.userData.el.style.color || '#fff';
+    if (used.has(dc)) dc = PAL.find((c) => !used.has(c)) || dc;
+    used.add(dc);
+    if (s.userData.dotCol !== dc) { s.userData.dotCol = dc; s.userData.el.style.backgroundColor = dc; }
+    const d = s.userData.hud, col = s.userData.el.style.color, t = s.userData.el.textContent, k = t + col + dc;
+    if (s.userData.hk !== k) { s.userData.hk = k; d.firstChild.style.background = dc; d.lastChild.textContent = t; d.lastChild.style.color = col; }
+  }
+}
+function onStage(o) { while (o) { if (!o.visible) return false; if (o.isScene) return true; o = o.parent; } return false; }
+// เรียกทุกเฟรมหลังวาดภาพ: วางป้าย HTML ให้ตรงตำแหน่งวัตถุบนจอ ขนาดตัวอักษรตามระยะ (อ่านได้เสมออย่างน้อย 12px)
+function updateLabels(camera, renderer) {
+  if (!LBLS.length) return;
+  const nowT = performance.now();
+  if (!renderer.__lr || nowT - renderer.__lt > 300) { renderer.__lr = renderer.domElement.getBoundingClientRect(); renderer.__lt = nowT; }
+  const r = renderer.__lr;
+  if (!r.width) return;
+  camera.updateMatrixWorld();
+  _lu.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
+  const vis = [], VW = innerWidth;
+  for (const s of LBLS) {
+    const el = s.userData.el;
+    let ok = onStage(s);
+    if (ok) {
+      // ป้ายที่เคลื่อนที่ตามรถ/วัตถุ → ย้ายตัวเลขไปแถบสรุปด้านล่าง เหลือจุดสีบนวัตถุ จะได้ไม่บังการทดลอง
+      const u = s.userData; let px = 0, py = 0, pz = 0;
+      for (let o = s; o && !o.isScene; o = o.parent) { px += o.position.x; py += o.position.y; pz += o.position.z; }
+      if (u.q0 !== undefined) { const mv = Math.abs(px - u.q0) + Math.abs(py - u.q1) + Math.abs(pz - u.q2) > 0.0015; u.mvc = mv ? (u.mvc || 0) + 1 : 0; if (u.mvc >= 3) u.dyn = true; }
+      u.q0 = px; u.q1 = py; u.q2 = pz;
+      s.getWorldPosition(_lv); s.getWorldScale(_lw);
+      const top = _lt.copy(_lv).addScaledVector(_lu, Math.abs(_lw.y));
+      _lv.project(camera); top.project(camera);
+      ok = _lv.z <= 1 && _lv.z >= -1;
+      if (ok) {
+        const hpx = Math.abs(top.y - _lv.y) / 2 * r.height;
+        const fs = Math.round(Math.max(14, Math.min(32, hpx * 0.7)));
+        if (s.userData.fs !== fs) { el.style.fontSize = fs + 'px'; s.userData.fs = fs; s.userData.mk = ''; }
+        const wantDot = !!(u.dyn && HUD_ON);
+        if (u.isDot !== wantDot) { u.isDot = wantDot; el.classList.toggle('dot', wantDot); u.mk = ''; if (!wantDot) { el.style.backgroundColor = ''; u.dotCol = null; } }
+        vis.push({ s, el, x: r.left + (_lv.x + 1) / 2 * r.width, y: r.top + (1 - _lv.y) / 2 * r.height });
+      }
+    }
+    if (!ok && s.userData.shown) { el.style.display = 'none'; s.userData.shown = false; }
+  }
+  // วัดขนาดป้าย (วัดใหม่เฉพาะเมื่อข้อความหรือขนาดเปลี่ยน)
+  for (const v of vis) {
+    if (!v.s.userData.shown) { v.el.style.display = 'block'; v.s.userData.shown = true; }
+    // วัดขนาดใหม่เมื่อความยาวข้อความหรือขนาดตัวอักษรเปลี่ยน (ตัวเลขเปลี่ยนทุกเฟรมแต่ความกว้างแทบไม่เปลี่ยน จึงไม่ต้องวัดทุกเฟรม)
+    const mk = v.el.textContent.length + '|' + v.s.userData.fs + (v.s.userData.isDot ? 'd' : '');
+    if (v.s.userData.mk !== mk) {
+      v.s.userData.mk = mk; let w = v.el.scrollWidth;
+      if (w > VW - 12) { const fs2 = Math.max(12, Math.floor(v.s.userData.fs * (VW - 16) / w)); v.el.style.fontSize = fs2 + 'px'; }
+      v.s.userData.w = v.el.offsetWidth; v.s.userData.h = v.el.offsetHeight;
+    }
+    v.w = v.s.userData.w; v.h = v.s.userData.h;
+    v.x = v.w >= VW - 8 ? VW / 2 : Math.max(v.w / 2 + 4, Math.min(VW - v.w / 2 - 4, v.x));   // ไม่ให้ล้นขอบจอ
+  }
+  // จัดไม่ให้ป้ายทับกัน: เลื่อนป้ายที่ชนขึ้นด้านบนทีละนิด
+  vis.sort((a, b) => b.y - a.y);
+  const placed = [];
+  for (const v of vis) {
+    for (let k = 0; k < 12; k++) {
+      const hit = placed.find((p) => Math.abs(p.x - v.x) < (p.w + v.w) / 2 + 2 && Math.abs(p.y - v.y) < (p.h + v.h) / 2 + 2);
+      if (!hit) break;
+      v.y = hit.y - (hit.h + v.h) / 2 - 3;
+    }
+    placed.push(v);
+    v.el.style.transform = `translate(${v.x.toFixed(1)}px, ${v.y.toFixed(1)}px) translate(-50%, -50%)`;
+  }
+  updateHud(vis, nowT);
+}
+
+// ---------- กราฟโมเมนตัม–เวลา ----------
+class Graph {
+  constructor(canvas, { tMax, pMax, pStep, fmt, maxSeries = 4, pMin = 0, tStep = 1, tFmt = String, yLabel = 'p (kg·m/s)', xLabel = 't (s)' }) {
+    Object.assign(this, { c: canvas, tMax, pMax, pMin, pStep, tStep, fmt, tFmt, maxSeries, yLabel, xLabel });
+    this.series = [];
+    this._dirty = true;
+    try { new ResizeObserver((en) => { const r = en[0].contentRect; this._w = r.width; this._h = r.height; this._dirty = true; this.draw(); }).observe(canvas); } catch (e) {}
+  }
+  add(color, label, fill) { const s = { color, label, fill, pts: [], tag: null }; this.series.push(s); if (this.series.length > this.maxSeries) this.series.shift(); return s; }
+  clear() { this.series = []; this.draw(); }
+  draw() {
+    // วาดใหม่เฉพาะเมื่อข้อมูลเปลี่ยน (ประหยัดแรงเครื่อง ภาพลื่นขึ้น)
+    const key = [this.pMax, this.pMin, this.tMax, this.pStep, this.tStep, this.series.length].join(',') + '|' + this.series.map((q) => q.pts.length + ':' + (q.pts.length ? q.pts[q.pts.length - 1].join(',') : '') + ':' + (q.tag ? q.tag.text : '') + q.color).join(';');
+    if (!this._dirty && key === this._key) return;
+    // ใช้ขนาดที่จำไว้จาก ResizeObserver ไม่ต้องถามขนาดจากหน้าเว็บทุกครั้ง (ลดการคำนวณผังหน้าใหม่)
+    const c = this.c, w = this._w !== undefined ? this._w : c.clientWidth, h = this._h !== undefined ? this._h : c.clientHeight;
+    if (!w) return;
+    this._key = key; this._dirty = false;
+    const dpr = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const g = c.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    const L = 58, R = 12, T = 12, B = 26;
+    const X = (t) => L + (t / this.tMax) * (w - L - R);
+    const Y = (p) => h - B - ((p - this.pMin) / (this.pMax - this.pMin)) * (h - T - B);
+    g.font = '13px Sarabun, sans-serif';
+    g.strokeStyle = 'rgba(255,255,255,0.12)'; g.fillStyle = '#9fb4d8'; g.lineWidth = 1;
+    const p0 = Math.ceil(this.pMin / this.pStep - 1e-9) * this.pStep;
+    for (let p = p0; p <= this.pMax + 1e-9; p += this.pStep) {
+      g.beginPath(); g.moveTo(L, Y(p)); g.lineTo(w - R, Y(p)); g.stroke();
+      g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(this.fmt(Math.abs(p) < 1e-9 ? 0 : p), L - 6, Y(p));
+    }
+    for (let t = 0; t <= this.tMax + 1e-9; t += this.tStep) {
+      g.textAlign = 'center'; g.textBaseline = 'top'; g.fillText(this.tFmt(t), X(t), h - B + 6);
+    }
+    g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(this.yLabel, L + 4, T);
+    g.textAlign = 'right'; g.textBaseline = 'bottom'; g.fillText(this.xLabel, w - R, h - B - 2);
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(L, T); g.lineTo(L, h - B); g.lineTo(w - R, h - B); g.stroke();
+    if (this.pMin < 0) { g.strokeStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(w - R, Y(0)); g.stroke(); }
+    if (this.hline) {
+      const yy = Y(this.hline.v);
+      g.save(); g.setLineDash([6, 4]); g.strokeStyle = this.hline.color; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(L, yy); g.lineTo(w - R, yy); g.stroke(); g.restore();
+      g.fillStyle = this.hline.color; g.font = '600 12px Sarabun, sans-serif'; g.textAlign = 'right'; g.textBaseline = 'bottom';
+      g.fillText(this.hline.text, w - R - 2, yy - 2);
+    }
+    for (const s of this.series) {
+      if (s.fill && s.pts.length > 1) {
+        g.fillStyle = s.fill;
+        g.beginPath(); g.moveTo(X(s.pts[0][0]), Y(0));
+        for (const [t, p] of s.pts) g.lineTo(X(t), Y(p));
+        g.lineTo(X(s.pts[s.pts.length - 1][0]), Y(0)); g.closePath(); g.fill();
+      }
+    }
+    for (const s of this.series) {
+      if (s.pts.length < 2) continue;
+      g.strokeStyle = s.color; g.lineWidth = 3; g.lineJoin = 'round';
+      g.beginPath();
+      s.pts.forEach(([t, p], i) => (i ? g.lineTo(X(t), Y(p)) : g.moveTo(X(t), Y(p))));
+      g.stroke();
+      if (s.tag) {
+        g.fillStyle = s.color; g.font = '600 14px Sarabun, sans-serif';
+        g.textAlign = 'right'; g.textBaseline = 'bottom';
+        if (X(s.tag.t) - L < 130) { g.textAlign = 'left'; g.fillText(s.tag.text, X(s.tag.t) + 6, Y(s.tag.p) - 4); } else g.fillText(s.tag.text, X(s.tag.t) - 4, Y(s.tag.p) - 4);
+        g.font = '13px Sarabun, sans-serif';
+      }
+    }
+  }
+}
+
+// ---------- เสียงประกอบ (สังเคราะห์ ไม่ต้องใช้ไฟล์เสียง) ----------
+const Sound = {
+  ctx: null, on: true,
+  // ปลดล็อกเสียงบน iPhone/Android: เรียกทุกครั้งที่แตะจอ ให้ดังได้แม้เปิดโหมดเงียบ และฟื้นเสียงหลังเปิดกล้อง
+  init() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
+      if (!this.ctx) {
+        const c = this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        // สายสัญญาณเสียง: นุ่มด้วยตัวกรองเสียงแหลม + เสียงก้องเบา ๆ ให้ฟังสบายหู
+        const comp = c.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
+        const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+        this.out = c.createGain(); this.out.gain.value = 1.4;
+        this.out.connect(lp); lp.connect(comp); comp.connect(c.destination);
+        try {
+          const len = Math.floor(c.sampleRate * 1.4), ir = c.createBuffer(2, len, c.sampleRate);
+          for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+          const rev = c.createConvolver(); rev.buffer = ir; const wet = c.createGain(); wet.gain.value = 0.22;
+          lp.connect(rev); rev.connect(wet); wet.connect(comp);
+        } catch (e) {}
+      }
+      if (this.ctx.state !== 'running') this.ctx.resume();
+      const b = this.ctx.createBuffer(1, 1, 22050), s = this.ctx.createBufferSource(); s.buffer = b; s.connect(this.ctx.destination); s.start(0);
+      if (!this.tag) {   // เล่นไฟล์เสียงเงียบผ่านแท็ก audio เพื่อสลับ iPhone เป็นโหมดเล่นสื่อ
+        const n = 4410, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf), w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, 44100, true); v.setUint32(28, 88200, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+        this.tag = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }))); this.tag.setAttribute('playsinline', ''); this.tag.loop = true; this.tag.volume = 0.01;
+      }
+      const pr = this.tag.play(); if (pr && pr.catch) pr.catch(() => {});
+    } catch (e) {}
+  },
+  ready() { if (!this.on || !this.ctx) return false; if (this.ctx.state !== 'running') this.ctx.resume(); return true; },
+  // โน้ตเดี่ยว: มีช่วงเริ่มนุ่ม ๆ และสั่นเสียงเล็กน้อยแบบการ์ตูน (square/sawtooth จะถูกเปลี่ยนเป็นเสียงนุ่ม)
+  tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, slideTo = 0, vib = 0) {
+    if (!this.ready()) return;
+    const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type === 'square' || type === 'sawtooth' ? 'triangle' : type;
+    o.frequency.setValueAtTime(freq, t);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+    if (vib) { const l = c.createOscillator(), lg = c.createGain(); l.frequency.value = 9; lg.gain.value = freq * vib; l.connect(lg).connect(o.frequency); l.start(t); l.stop(t + dur + 0.05); }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * 0.8, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.out); o.start(t); o.stop(t + dur + 0.05);
+  },
+  // ระนาดของเล่น: ใส กังวาน น่ารัก
+  bell(freq, delay = 0, vol = 0.22, dur = 0.7) {
+    if (!this.ready()) return;
+    const c = this.ctx, t = c.currentTime + delay;
+    [[1, 1, dur], [4, 0.22, dur * 0.3], [10, 0.06, dur * 0.12]].forEach(([k, a, d]) => {
+      if (freq * k > 15000) return;   // สูงเกินหูได้ยิน ข้ามไป
+      const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(freq * k, t);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol * a, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      o.connect(g).connect(this.out); o.start(t); o.stop(t + d + 0.05);
+    });
+  },
+  noise(dur, vol, freq, freqEnd, q = 1, attack = 0.01, type = 'bandpass', delay = 0) {
+    if (!this.ready()) return;
+    const c = this.ctx, t = c.currentTime + delay, len = Math.floor(c.sampleRate * dur);
+    const buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    src.buffer = buf; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(freqEnd || freq, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.out); src.start(t);
+  },
+  // ประกายวิบวับ ✨
+  sparkle(delay = 0, vol = 0.1) { [2093, 2637, 3136, 4186].forEach((f, i) => this.bell(f, delay + i * 0.05, vol, 0.35)); },
+  // ป๊อป! ฟองสบู่แตก
+  pop(delay = 0) { this.tone(500, 0.09, 'sine', 0.3, delay, 1400); },
+  // ลมพ่น = นกหวีดสไลด์ขึ้น "ฟิ้ววว" + ลมเบา ๆ
+  whoosh(dur) { this.tone(500, Math.min(1.2, dur), 'sine', 0.13, 0, 1600, 0.025); this.noise(dur, 0.07, 1400, 500, 0.7, Math.min(0.25, dur * 0.2)); },
+  // ชนของแข็ง = "บ๊อง!" สปริงเด้ง · ชนของนุ่ม = "ปุ๊" นุ่มนิ่ม
+  thud(hard) {
+    if (hard) { this.tone(330, 0.35, 'sine', 0.4, 0, 140, 0.08); this.bell(988, 0, 0.1, 0.3); }
+    else { this.tone(300, 0.18, 'sine', 0.35, 0, 110); this.noise(0.15, 0.06, 500, 200, 0.6, 0.01, 'lowpass'); }
+  },
+  // ตอบถูก: "ติ๊ง-ริ๊ง!" ระนาดไล่ขึ้น + ประกาย
+  ding() { [1047, 1319, 1568].forEach((f, i) => this.bell(f, i * 0.07, 0.22, 0.6)); this.sparkle(0.2, 0.07); },
+  // ตอบผิด: ทรอมโบนการ์ตูน "วา-วา-ว้าาา" เบา ๆ ไม่ดุ
+  buzz() { [[392, 0.18], [370, 0.18], [349, 0.5]].reduce((t, [f, d]) => { this.tone(f, d, 'triangle', 0.15, t, f * 0.94, d > 0.3 ? 0.03 : 0); return t + d * 0.95; }, 0); },
+  // ผ่านด่าน: ทำนองของเล่นสดใส แล้วปิดด้วยคอร์ด + ประกาย
+  fanfare() {
+    [[784, 0], [784, 0.12], [1047, 0.24], [988, 0.42], [1047, 0.54], [1319, 0.7]].forEach(([f, t]) => this.bell(f, t, 0.22, 0.45));
+    [1047, 1319, 1568].forEach((f) => this.bell(f, 0.9, 0.13, 1.4));
+    this.sparkle(0.95, 0.08); this.pop(0.88);
+  },
+  // รถของเล่น: แตร "ปู๊น ปู๊น" แล้วล้อหมุนเบา ๆ
+  vroom(dur) {
+    if (!this.ready()) return;
+    this.tone(660, 0.1, 'triangle', 0.12, 0); this.tone(660, 0.14, 'triangle', 0.12, 0.14);
+    const c = this.ctx, t = c.currentTime + 0.2, g = c.createGain(), f = c.createBiquadFilter(), D = Math.max(0.3, dur - 0.2);
+    f.type = 'lowpass'; f.frequency.value = 700;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.12); g.gain.setValueAtTime(0.05, t + Math.max(0.15, D - 0.25)); g.gain.exponentialRampToValueAtTime(0.0001, t + D);
+    g.connect(f).connect(this.out);
+    [0, 5].forEach((det) => { const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(140 + det, t); o.frequency.exponentialRampToValueAtTime(240 + det, t + D); o.connect(g); o.start(t); o.stop(t + D + 0.05); });
+  },
+};
+window.__Sound = Sound;
+
+// ---------- พลุกระดาษ ----------
+function confetti() {
+  const c = $('confetti'), g = c.getContext('2d');
+  c.width = innerWidth; c.height = innerHeight;
+  const colors = ['#33d9ff', '#ffd91a', '#ff7326', '#4ade80', '#ff6fa8', '#ffffff'];
+  const ps = Array.from({ length: 160 }, () => ({ x: c.width / 2, y: c.height * 0.45, vx: (Math.random() - 0.5) * 14,
+    vy: -Math.random() * 16 - 4, r: Math.random() * 6 + 4, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, col: colors[Math.floor(Math.random() * colors.length)] }));
+  const t0 = performance.now();
+  (function frame(now) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const p of ps) { p.vy += 0.45; p.x += p.vx; p.y += p.vy; p.a += p.va;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.col; g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore(); }
+    if (now - t0 < 3200) requestAnimationFrame(frame); else g.clearRect(0, 0, c.width, c.height);
+  })(t0);
+}
+
+// ---------- สโลว์โมชัน ----------
+let timeScale = 1;
+$('slowBtn').onclick = () => {
+  timeScale = timeScale === 1 ? 0.25 : 1;
+  $('slowBtn').classList.toggle('on', timeScale !== 1);
+  $('slowBtn').textContent = timeScale === 1 ? '🐢 ช้า' : '🐢 ช้า 4 เท่า';
+};
+['pointerdown', 'touchend', 'click'].forEach((ev) => document.addEventListener(ev, () => Sound.init(), { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) Sound.init(); });
+$('soundBtn').onclick = () => { Sound.init(); Sound.on = !Sound.on; $('soundBtn').textContent = Sound.on ? '🔊' : '🔇'; };
+
+// ================= ✨ ลูกเล่นว้าว =================
+// 🎬 มุมกล้องภาพยนตร์: ตอนชนจะสโลว์โมชัน + แสงวาบ + จอสั่น + กล้องโคจรรอบจุดชน (โหมด 3 มิติ)
+// 🗣️ พากย์ผล: อ่านข้อสรุปผลการทดลองออกเสียงอัตโนมัติ · 📸 ถ่ายภาพผล · 📋 คัดลอกตารางผล
+const FX = { cine: true, narr: false, scale: 1, t: -1, lastHit: -1e9, view: null, off0: null, shot: false };
+try { FX.cine = localStorage.getItem('fxCine') !== '0'; FX.narr = localStorage.getItem('fxNarr') === '1'; } catch (e) {}
+(function fxUI() {
+  const st = document.createElement('style');
+  st.textContent = `
+  #fxMenu { position: fixed; z-index: 35; left: 12px; top: calc(env(safe-area-inset-top, 0px) + 98px); display: none; flex-direction: column; gap: 6px;
+    background: rgba(15,22,40,0.96); border: 2px solid #c084fc; border-radius: 16px; padding: 10px; width: min(300px, calc(100vw - 24px)); box-shadow: 0 8px 28px rgba(0,0,0,0.5); }
+  #fxMenu button { font: inherit; font-size: 15px; color: #fff; background: #26324f; border: 0; border-radius: 12px; padding: 10px 12px; text-align: left; cursor: pointer; }
+  #fxMenu button.on { background: #6d28d9; }
+  #fxMenu .t { font-size: 13px; color: #c4b5fd; padding: 0 4px; }
+  #fxBtn { border-color: #c084fc !important; }
+  #fxTitle { position: fixed; z-index: 14; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 104px); transform: translate(-50%, 10px) scale(0.96); opacity: 0; pointer-events: none;
+    font-weight: 800; font-size: 19px; color: #fff; text-align: center; padding: 8px 18px; border-radius: 16px; max-width: 86vw;
+    background: linear-gradient(90deg, rgba(37,99,235,0.85), rgba(124,58,237,0.85)); box-shadow: 0 8px 30px rgba(0,0,0,0.45); transition: opacity 0.35s, transform 0.45s cubic-bezier(.2,.9,.25,1.1); }
+  #fxTitle.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  @media (orientation: landscape) and (min-aspect-ratio: 5/4) { #fxTitle { left: calc((100% - min(46vw, 440px)) / 2); } }
+  #panel .info, #panel .msg, #panel table { contain: content; }
+  #fxFlash { position: fixed; inset: 0; z-index: 11; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle at 50% 42%, rgba(255,255,255,0.9), rgba(255,230,120,0.35) 30%, rgba(255,255,255,0) 65%); }
+  #fxFlash.go { animation: fxFl 0.45s ease-out; }
+  @keyframes fxFl { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+  .fxShake #ar, .fxShake #lblLayer { animation: fxSh 0.4s; }
+  @keyframes fxSh { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-7px,3px); } 40% { transform: translate(6px,-4px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } }
+  #fxBars::before, #fxBars::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 11; transition: height 0.3s; }
+  #fxBars::before { top: 0; } #fxBars::after { bottom: 0; }
+  #fxBars.on::before, #fxBars.on::after { height: 7vh; }
+  #fxSlowTag { position: fixed; z-index: 12; left: 50%; bottom: calc(44vh + 14px); transform: translateX(-50%); font-weight: 800; font-size: 22px; color: #ffd91a;
+    text-shadow: 0 2px 6px #000; letter-spacing: 0.06em; white-space: nowrap; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+  #fxSlowTag.on { opacity: 1; }
+  #fxShot { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(5,10,20,0.85); align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 14px; }
+  #fxShot img { max-width: 100%; max-height: 68vh; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.6); -webkit-touch-callout: default; }
+  #fxShot .row2 { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #fxShot button, #fxShot a { font: inherit; font-size: 16px; color: #fff; background: #2563eb; border: 0; border-radius: 12px; padding: 10px 16px; text-decoration: none; cursor: pointer; }
+  #fxShot .muted { color: #cbd5e1; font-size: 14px; text-align: center; }`;
+  document.head.appendChild(st);
+  const fl = document.createElement('div'); fl.id = 'fxFlash'; document.body.appendChild(fl);
+  // ป้ายชื่อฉากลอยขึ้นตอนเปลี่ยนฉาก (หายเองใน 1.4 วินาที)
+  const tc = document.createElement('div'); tc.id = 'fxTitle'; document.body.appendChild(tc);
+  let tcT = 0, tcLast = '';
+  new MutationObserver(() => {
+    const t = ($('panelTitle') && $('panelTitle').textContent.trim()) || '';
+    if (!t || t === tcLast || $('panel').style.display === 'none' || getComputedStyle($('panel')).display === 'none') return;
+    tcLast = t; tc.textContent = t; tc.classList.remove('on'); void tc.offsetWidth; tc.classList.add('on');
+    clearTimeout(tcT); tcT = setTimeout(() => tc.classList.remove('on'), 1400);
+  }).observe($('panelTitle'), { childList: true, characterData: true, subtree: true });
+  const bars = document.createElement('div'); bars.id = 'fxBars'; document.body.appendChild(bars);
+  const tag = document.createElement('div'); tag.id = 'fxSlowTag'; tag.textContent = 'SLOW MOTION'; document.body.appendChild(tag);
+  const shot = document.createElement('div'); shot.id = 'fxShot'; document.body.appendChild(shot);
+  const menu = document.createElement('div'); menu.id = 'fxMenu'; document.body.appendChild(menu);
+  const btn = document.createElement('button'); btn.id = 'fxBtn'; btn.textContent = '✨'; btn.title = 'ลูกเล่นว้าว';
+  $('tools').appendChild(btn);
+  const paint = () => {
+    menu.innerHTML = `<div class="t">✨ ลูกเล่นว้าว</div>
+      <button id="fxCine" class="${FX.cine ? 'on' : ''}">🎬 มุมกล้องภาพยนตร์ตอนชน: ${FX.cine ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxNarr" class="${FX.narr ? 'on' : ''}">🗣️ พากย์ผลการทดลองอัตโนมัติ: ${FX.narr ? 'เปิด' : 'ปิด'}</button>
+      <button id="fxSnap">📸 ถ่ายภาพผลการทดลอง (ไว้แปะใบกิจกรรม/นำเสนอ)</button>
+      <button id="fxCopy">📋 คัดลอกตารางผล (วางใน Excel / Google Sheets)</button>
+      <button id="fxHud" class="${HUD_ON ? 'on' : ''}">🏷️ ตัวเลขของวัตถุที่เคลื่อนที่: ${HUD_ON ? 'แถบสรุปด้านล่าง (ไม่บังฉาก)' : 'ติดบนวัตถุ'}</button>`;
+    $('fxCine').onclick = () => { FX.cine = !FX.cine; try { localStorage.setItem('fxCine', FX.cine ? '1' : '0'); } catch (e) {} paint(); };
+    $('fxNarr').onclick = () => { FX.narr = !FX.narr; try { localStorage.setItem('fxNarr', FX.narr ? '1' : '0'); } catch (e) {} paint(); if (FX.narr) KIT.speak('เปิดการพากย์ผลแล้ว', true); };
+    $('fxSnap').onclick = () => { menu.style.display = 'none'; FX.shot = true; };
+    $('fxCopy').onclick = () => { menu.style.display = 'none'; fxCopy(); };
+    $('fxHud').onclick = () => { HUD_ON = !HUD_ON; try { localStorage.setItem('arHud', HUD_ON ? '1' : '0'); } catch (e) {} paint(); };
+  };
+  btn.onclick = (e) => { e.stopPropagation(); paint(); menu.style.display = menu.style.display === 'flex' ? 'none' : 'flex'; };
+  document.addEventListener('pointerdown', (e) => { if (menu.style.display === 'flex' && !menu.contains(e.target) && e.target !== btn) menu.style.display = 'none'; });
+  // 🗣️ พากย์ผล: ฟังข้อความสรุปผลที่เปลี่ยนไปในแผงควบคุม
+  let narrT = 0;
+  const watch = document.querySelectorAll('#panel .msg, #c1Pred, #e2Pred, #objQ, #qFeed');
+  const mo = new MutationObserver((list) => {
+    if (!FX.narr) return;
+    const el = list[list.length - 1].target.nodeType === 1 ? list[list.length - 1].target : list[list.length - 1].target.parentElement;
+    const box = el && el.closest('.msg, #c1Pred, #e2Pred, #objQ, #qFeed'); if (!box || !box.offsetParent) return;
+    const txt = box.innerText.trim(); if (!txt || txt === box._said) return;
+    clearTimeout(narrT); narrT = setTimeout(() => { box._said = txt; KIT.speak(txt.replace(/^🤔\s*/, ''), true); }, 700);
+  });
+  watch.forEach((w) => mo.observe(w, { childList: true, characterData: true, subtree: true }));
+})();
+// เวลาในฉาก: ช้าลงตอนชน แล้วค่อย ๆ กลับมาปกติ
+function fxStep(raw) {
+  if (FX.t < 0) return 1;
+  FX.t += raw;
+  const T = 1.5, R = 0.5;   // ช้า 1.5 วินาที แล้วค่อย ๆ เร็วขึ้นใน 0.5 วินาที
+  FX.scale = FX.t < T ? 0.18 : FX.t < T + R ? 0.18 + 0.82 * (FX.t - T) / R : 1;
+  const V = FX.view;
+  if (V && FX.off0) {   // กล้องโคจรรอบจุดชนแล้วกลับที่เดิม
+    const k = Math.min(1, FX.t / (T + R)), a = 0.55 * Math.sin(Math.PI * k), z = 1 - 0.18 * Math.sin(Math.PI * k);
+    const o = FX.off0.clone().multiplyScalar(z).applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    V.camera.position.copy(V.controls.target).add(o);
+  }
+  if (FX.t >= T + R) { FX.t = -1; FX.scale = 1; FX.off0 = null; $('fxBars').classList.remove('on'); $('fxSlowTag').classList.remove('on'); }
+  return FX.scale;
+}
+function fxImpact(hard) {
+  if (!FX.cine) return;
+  const now = performance.now();
+  const fl = $('fxFlash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  if (hard) { document.documentElement.classList.remove('fxShake'); void document.documentElement.offsetWidth; document.documentElement.classList.add('fxShake'); setTimeout(() => document.documentElement.classList.remove('fxShake'), 450); }
+  if (now - FX.lastHit < 4000 || FX.t >= 0) return;   // สโลว์โมชันไม่ถี่เกินไป
+  FX.lastHit = now; FX.t = 0;
+  $('fxBars').classList.add('on'); $('fxSlowTag').classList.add('on');
+  if (FX.view) FX.off0 = FX.view.camera.position.clone().sub(FX.view.controls.target);
+}
+{ const _thud = Sound.thud.bind(Sound); Sound.thud = (hard) => { _thud(hard); try { fxImpact(hard); } catch (e) {} }; }
+document.addEventListener('pointerdown', (e) => { if (FX.off0 && e.target.tagName === 'CANVAS') FX.off0 = null; }, true);   // ผู้ใช้หมุนเองระหว่างโคจร = หยุดโคจร
+// 📋 คัดลอกตารางผลของฉากที่เปิดอยู่
+function fxCopy() {
+  const tabs = [...document.querySelectorAll('#panel table')].filter((t) => t.offsetParent && t.rows.length > 1);
+  if (!tabs.length) { KIT.toast('ยังไม่มีตารางผลในฉากนี้ ลองทำการทดลองก่อนนะ'); return; }
+  const txt = tabs.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join('\t')).join('\n')).join('\n\n');
+  const done = () => KIT.toast('📋 คัดลอกตารางแล้ว นำไปวางใน Excel, Google Sheets หรือ LINE ได้เลย');
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => fallback());
+  else fallback();
+  function fallback() { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch (e) {} ta.remove(); }
+}
+// 📸 ถ่ายภาพ: เรียกหลังวาดภาพในเฟรมเดียวกัน (ภาพจาก WebGL ยังอยู่ครบ)
+function fxAfterRender(renderer) {
+  if (!FX.shot) return;
+  FX.shot = false;
+  try {
+    const W = innerWidth, H = innerHeight, p = $('panel');
+    let R = { x: 0, y: 92, w: W, h: H - 92 };
+    if (p && getComputedStyle(p).display !== 'none') { const pr = p.getBoundingClientRect(); if (pr.height >= H * 0.85 && pr.left > W * 0.3) R.w = pr.left; else R.h = Math.max(160, pr.top - R.y); }
+    const s = 2, head = 62;
+    const title = ($('panelTitle') && $('panelTitle').textContent) || document.title;
+    let res = '';
+    const act = [...document.querySelectorAll('#panel .msg, #panel .info')].filter((e) => e.offsetParent && e.innerText.trim());
+    if (act.length) res = (act.find((e) => e.classList.contains('msg')) || act[0]).innerText.trim().replace(/\n+/g, ' · ');
+    const hudTxt = [...document.querySelectorAll('#hud .hi span')].map((e) => e.textContent).join(' · ');
+    if (hudTxt && document.getElementById('hud').style.display !== 'none') res = hudTxt + (res ? ' · ' + res : '');
+    const g0 = document.createElement('canvas').getContext('2d'); g0.font = '600 15px Sarabun, sans-serif';
+    const lines = []; let cur = '';
+    for (const w of res.split(' ')) { if (g0.measureText(cur + ' ' + w).width > R.w - 28) { lines.push(cur); cur = w; } else cur = cur ? cur + ' ' + w : w; if (lines.length >= 4) break; }
+    if (cur && lines.length < 4) lines.push(cur);
+    const foot = 30 + lines.length * 21;
+    const c = document.createElement('canvas'); c.width = R.w * s; c.height = (head + R.h + foot) * s;
+    const g = c.getContext('2d'); g.scale(s, s);
+    g.fillStyle = '#0f1628'; g.fillRect(0, 0, R.w, head + R.h + foot);
+    const vid = document.querySelector('#ar video');
+    if (vid && vid.readyState >= 2) { const vr = vid.getBoundingClientRect(); g.drawImage(vid, vr.left - R.x, vr.top - R.y + head, vr.width, vr.height); }
+    const cr = renderer.domElement.getBoundingClientRect();
+    g.save(); g.beginPath(); g.rect(0, head, R.w, R.h); g.clip();
+    g.drawImage(renderer.domElement, cr.left - R.x, cr.top - R.y + head, cr.width, cr.height);
+    document.querySelectorAll('#lblLayer .lbl').forEach((el) => {
+      if (el.style.display === 'none') return;
+      const b = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      const x = b.left - R.x, y = b.top - R.y + head;
+      if (el.classList.contains('dot')) { g.fillStyle = cs.backgroundColor; g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(x + b.width / 2, y + b.height / 2, 7, 0, Math.PI * 2); g.fill(); g.stroke(); return; }
+      g.fillStyle = 'rgba(6,10,22,0.94)'; g.beginPath(); g.roundRect(x, y, b.width, b.height, b.height * 0.4); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.5; g.stroke();
+      g.fillStyle = cs.color; g.font = `700 ${cs.fontSize} Sarabun, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(el.textContent, x + b.width / 2, y + b.height / 2 + 1);
+    });
+    g.restore();
+    const grd = g.createLinearGradient(0, 0, R.w, 0); grd.addColorStop(0, '#1d4ed8'); grd.addColorStop(1, '#7c3aed');
+    g.fillStyle = grd; g.fillRect(0, 0, R.w, head);
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.font = '700 19px Sarabun, sans-serif'; g.fillText(title, 14, 27);
+    const d = new Date(), two = (n) => String(n).padStart(2, '0');
+    g.font = '14px Sarabun, sans-serif'; g.fillStyle = '#dbeafe';
+    g.fillText(`STEM-AR ฟิสิกส์ ม.4 · ${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear() + 543} ${two(d.getHours())}:${two(d.getMinutes())}`, 14, 50);
+    g.fillStyle = '#1a2338'; g.fillRect(0, head + R.h, R.w, foot);
+    g.fillStyle = '#ffd91a'; g.font = '700 14px Sarabun, sans-serif'; g.fillText('ผลการทดลอง', 14, head + R.h + 20);
+    g.fillStyle = '#e2e8f0'; g.font = '600 15px Sarabun, sans-serif';
+    lines.forEach((l, i) => g.fillText(l, 14, head + R.h + 40 + i * 21));
+    const url = c.toDataURL('image/png');
+    const box = $('fxShot');
+    box.innerHTML = `<img alt="ภาพผลการทดลอง" src="${url}"><div class="muted">iPhone: กดค้างที่ภาพ แล้วเลือก “บันทึกลงในรูปภาพ” · Android: กดปุ่มบันทึก</div>
+      <div class="row2"><button id="fxShare">📤 แชร์ / บันทึก</button><a id="fxDl" download="ผลการทดลอง_AR.png" href="${url}">⬇️ ดาวน์โหลด</a><button id="fxClose" style="background:#475569">ปิด</button></div>`;
+    box.style.display = 'flex'; Sound.init(); Sound.pop();
+    $('fxClose').onclick = () => { box.style.display = 'none'; };
+    $('fxShare').onclick = async () => {
+      try { const blob = await (await fetch(url)).blob(), file = new File([blob], 'ผลการทดลอง_AR.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: title }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+      $('fxDl').click();
+    };
+  } catch (e) { KIT.toast('ถ่ายภาพไม่สำเร็จ ลองใหม่อีกครั้ง'); }
+}
+
+// ---------- ทดลองซ้ำ 3 ครั้งแล้วหาค่าเฉลี่ย ----------
+// ผลแต่ละครั้งแกว่งเล็กน้อยแบบสุ่ม (ประมาณ ±pct) เหมือนการทดลองจริง เช่น แรงผลักรถแต่ละครั้งไม่เท่ากันเป๊ะ
+function jitter(pct) { let u = 0; for (let i = 0; i < 6; i++) u += Math.random(); const z = Math.max(-2, Math.min(2, (u - 3) / 0.707)); return 1 + z * pct / 2; }
+// นับครั้งที่ของชุดค่าเดียวกัน (1→2→3 แล้ววนใหม่)
+function trialCounter() { const m = new Map(); return { next(key) { const n = (m.get(key) || 0) % 3 + 1; m.set(key, n); return n; }, clear() { m.clear(); } }; }
+// แทรกแถวค่าเฉลี่ยหลังครบ 3 ครั้ง: rows = [{key, n, v:[ค่าตัวเลข...]}]  คืน [{...row} หรือ {avg:true, key, v}]
+function withAverages(rows) {
+  const out = [], buf = new Map();
+  for (const r of rows) {
+    out.push(r);
+    if (r.n === 1) buf.set(r.key, [r]); else buf.set(r.key, [...(buf.get(r.key) || []), r]);
+    const g = buf.get(r.key);
+    if (r.n === 3 && g.length === 3) out.push({ avg: true, key: r.key, label: r.label, v: r.v.map((_, i) => typeof r.v[i] === 'number' ? g.reduce((s, x) => s + x.v[i], 0) / 3 : r.v[i]) });
+  }
+  return out;
+}
+const TRIAL_CSS = 'background:#3a3216;color:#ffd91a;font-weight:700';
+
+// =====================================================================
+// Physics Explorer AR · แผนการจัดการเรียนรู้ที่ 1 ธรรมชาติของฟิสิกส์ (5Es)
+// =====================================================================
+const MODE_NAMES = ['AR 1 ไทม์แมชชีนฟิสิกส์ · ย้อนเวลา', 'AR 2 กล่องปริศนา · สำรวจ', 'AR 3 ไขปริศนา · กระบวนการวิทยาศาสตร์', 'AR 4 ยุคฟิสิกส์ · เทคโนโลยี', 'AR 5 ด่านทดสอบ · หีบสมบัติ'];
+const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const smooth = (k) => k * k * (3 - 2 * k);
+const backOut = (k) => { const c = 1.70158; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+
+// ---------- แอนิเมชันแบบสั้น (tween) ----------
+const TW = [];
+function tween(dur, fn, done) { const o = { t: 0, dur, fn, done }; TW.push(o); fn(0); return o; }
+function stepTweens(dt) {
+  for (let i = TW.length - 1; i >= 0; i--) {
+    const o = TW[i]; o.t += dt; const k = Math.min(1, o.t / o.dur);
+    try { o.fn(k); } catch (e) {}
+    if (k >= 1) { TW.splice(i, 1); if (o.done) { try { o.done(); } catch (e) {} } }
+  }
+}
+
+// ---------- แสงเรือง ดาว วงแหวน ----------
+const GLOW_TEX = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,0.5)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+function glow(color, size, op = 1) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW_TEX, color, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: op }));
+  s.scale.set(size, size, 1); return s;
+}
+const basic = (color, o = {}) => new THREE.MeshBasicMaterial({ color, ...o });
+function starfield(root, n = 140, r0 = 0.7, r1 = 1.3) {
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), C = new THREE.Color();
+  for (let i = 0; i < n; i++) {
+    const u = Math.random() * Math.PI * 2, v = Math.random() * 0.9 + 0.05, r = r0 + Math.random() * (r1 - r0);
+    pos[i * 3] = Math.cos(u) * Math.sin(v * Math.PI / 2) * r; pos[i * 3 + 1] = Math.cos(v * Math.PI / 2) * r * 0.8 + 0.1; pos[i * 3 + 2] = Math.sin(u) * Math.sin(v * Math.PI / 2) * r;
+    C.setHSL(0.55 + Math.random() * 0.35, 0.8, 0.75); col.set([C.r, C.g, C.b], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.018, map: GLOW_TEX, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  p.userData.noFit = true; root.add(p); return p;
+}
+function stagePad(root, r = 0.42, color = 0x8b5cf6) {
+  const g = new THREE.Group();
+  const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.06, 0.035, 56), mat(0x1b1640, { roughness: 0.4 })); d.position.y = 0.0175; g.add(d);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 1.02, 0.007, 8, 72), basic(color)); rim.rotation.x = Math.PI / 2; rim.position.y = 0.036; g.add(rim);
+  const inner = new THREE.Mesh(new THREE.RingGeometry(r * 0.55, r * 0.57, 64), basic(color, { transparent: true, opacity: 0.5 })); inner.rotation.x = -Math.PI / 2; inner.position.y = 0.037; g.add(inner);
+  root.add(g); return g;
+}
+function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
+function ringPulse(parent, color, at, size = 0.1) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40), basic(color, { transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+  m.position.copy(at); m.rotation.x = -Math.PI / 2; parent.add(m); m.userData.noFit = true;
+  tween(0.6, (k) => { m.scale.setScalar(size * (0.3 + 1.7 * k)); m.material.opacity = 0.8 * (1 - k); }, () => { parent.remove(m); m.geometry.dispose(); m.material.dispose(); });
+}
+
+// =====================================================================
+// แบบจำลอง 3 มิติของแต่ละยุค/เทคโนโลยี (สร้างด้วยรูปทรงพื้นฐาน เบาเครื่อง)
+// =====================================================================
+function mkTemple() {
+  const g = new THREE.Group(), stone = mat(0xf1e7d0, { roughness: 0.8 });
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.22), stone); b1.position.y = 0.015; g.add(b1);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 0.18), stone); b2.position.y = 0.04; g.add(b2);
+  for (let i = 0; i < 4; i++) for (const z of [-0.06, 0.06]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.014, 0.17, 12), stone); c.position.set(-0.12 + i * 0.08, 0.135, z); g.add(c); }
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.025, 0.19), stone); top.position.y = 0.232; g.add(top);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.001, 0.2, 0.07, 4, 1), stone); roof.rotation.y = Math.PI / 4; roof.scale.set(1.1, 1, 0.68); roof.position.y = 0.28; g.add(roof);
+  const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.11, 14), mat(0xfde68a)); scroll.rotation.z = Math.PI / 2; scroll.position.set(0.0, 0.065, 0.13); g.add(scroll);
+  const idea = glow(0xfde68a, 0.12); idea.position.set(0, 0.36, 0); g.add(idea);
+  return { g, update(t) { idea.material.opacity = 0.6 + 0.4 * Math.sin(t * 3); } };
+}
+function mkTower() {
+  const g = new THREE.Group(), stone = mat(0xf8fafc, { roughness: 0.7 }), tw = new THREE.Group();
+  for (let i = 0; i < 6; i++) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.055, 0.06, 20), stone); c.position.y = 0.03 + i * 0.066; tw.add(c);
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.004, 6, 24), mat(0xcbd5e1)); band.rotation.x = Math.PI / 2; band.position.y = 0.063 + i * 0.066; tw.add(band);
+  }
+  tw.rotation.z = -0.07; tw.position.x = -0.06; g.add(tw);
+  const heavy = new THREE.Mesh(new THREE.SphereGeometry(0.028, 24, 16), mat(0x64748b, { roughness: 0.3 }));
+  const light = new THREE.Mesh(new THREE.SphereGeometry(0.013, 16, 12), mat(0xf59e0b, { roughness: 0.3 }));
+  const H = 0.4; heavy.position.set(0.02, H + 0.028, 0.02); light.position.set(0.02, H + 0.013, -0.05); g.add(heavy, light);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(0.11, 32), basic(0x334155, { transparent: true, opacity: 0.6 })); ground.rotation.x = -Math.PI / 2; ground.position.set(0.03, 0.001, -0.01); g.add(ground);
+  const lh = makeLabel('#e2e8f0', 0.32), ll = makeLabel('#fbbf24', 0.32); lh.position.set(0.1, H + 0.04, 0.05); ll.position.set(0.1, H + 0.02, -0.08); g.add(lh, ll);
+  lh.setText('10 kg'); ll.setText('1 kg');
+  let drop = -1; const T = 1.15, gS = 2 * H / (T * T);
+  return {
+    g, heavy, light,
+    drop(cb) { drop = 0; this.cb = cb; lh.setText(''); ll.setText(''); },
+    reset() { drop = -1; heavy.position.y = H + 0.028; light.position.y = H + 0.013; lh.setText('10 kg'); ll.setText('1 kg'); },
+    update(t, dt) {
+      if (drop < 0) return;
+      drop += dt;
+      const y = Math.max(0, H - 0.5 * gS * drop * drop);   // ความสูงของก้นลูกเหล็กทั้งสองลูก (เท่ากันตลอด)
+      heavy.position.y = y + 0.028; light.position.y = y + 0.013;
+      if (y <= 0) { drop = -2; if (this.cb) this.cb(); }
+    },
+  };
+}
+function mkEarth(r = 0.09, withMoon = true) {
+  const g = new THREE.Group();
+  const tex = canvasTex(256, 128, (c, w, h) => {
+    c.fillStyle = '#1d4ed8'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#16a34a'; for (let i = 0; i < 14; i++) { c.beginPath(); c.ellipse(Math.random() * w, 20 + Math.random() * (h - 40), 10 + Math.random() * 26, 6 + Math.random() * 14, Math.random() * 3, 0, 7); c.fill(); }
+    c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect(0, 0, w, 8); c.fillRect(0, h - 8, w, 8);
+  });
+  const e = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 24), new THREE.MeshPhongMaterial({ map: tex, shininess: 20 })); g.add(e);
+  const atm = glow(0x60a5fa, r * 3.2, 0.55); g.add(atm);
+  let moon = null, orbit = null;
+  if (withMoon) {
+    orbit = new THREE.Group(); g.add(orbit);
+    moon = new THREE.Mesh(new THREE.SphereGeometry(r * 0.27, 20, 14), mat(0xd6d3d1)); moon.position.x = r * 2.4; orbit.add(moon);
+    const path = new THREE.Mesh(new THREE.TorusGeometry(r * 2.4, 0.0018, 4, 80), basic(0x94a3b8, { transparent: true, opacity: 0.6 })); path.rotation.x = Math.PI / 2; g.add(path);
+  }
+  return { g, update(t) { e.rotation.y = t * 0.4; if (orbit) orbit.rotation.y = t * 0.9; } };
+}
+function mkNewton() {
+  const g = new THREE.Group();
+  const earth = mkEarth(0.07); earth.g.position.set(0.08, 0.27, -0.04); g.add(earth.g);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.14, 10), mat(0x92400e)); trunk.position.set(-0.1, 0.07, 0.04); g.add(trunk);
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.07, 1), mat(0x16a34a, { flatShading: true })); crown.position.set(-0.1, 0.17, 0.04); g.add(crown);
+  const apple = new THREE.Mesh(new THREE.SphereGeometry(0.014, 16, 12), mat(0xdc2626, { roughness: 0.3 })); g.add(apple);
+  const lbl = makeLabel('#fde68a', 0.5); lbl.position.set(-0.02, 0.36, 0.05); g.add(lbl); lbl.setText('แรงโน้มถ่วงเดียวกัน');
+  return { g, update(t) { earth.update(t); const k = (t % 2.2) / 2.2; const y = k < 0.6 ? 0.13 - 0.11 * Math.pow(k / 0.6, 2) : 0.02; apple.position.set(-0.05, Math.max(0.015, y), 0.08); } };
+}
+function mkCoil() {
+  const g = new THREE.Group(), cu = mat(0xd97706, { roughness: 0.3 });
+  for (let i = 0; i < 9; i++) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.006, 8, 28), cu); t.position.set(-0.02 + i * 0.012, 0.09, 0); t.rotation.y = Math.PI / 2; g.add(t); }
+  const magnet = new THREE.Group();
+  const n = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), mat(0xdc2626)); n.position.x = 0.03; const s = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), mat(0x2563eb)); s.position.x = -0.03;
+  magnet.add(n, s); magnet.position.y = 0.09; g.add(magnet);
+  const wire = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.003, 6, 40, Math.PI), cu); wire.position.set(0.04, 0.09, 0); wire.rotation.x = Math.PI / 2; wire.rotation.z = Math.PI; g.add(wire);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), basic(0xfef3c7, { transparent: true, opacity: 0.9 })); bulb.position.set(0.04, 0.09, 0.1); g.add(bulb);
+  const bg = glow(0xfde047, 0.16, 0); bulb.add(bg);
+  const lbl = makeLabel('#fde68a', 0.5); lbl.position.set(0.04, 0.2, 0); g.add(lbl); lbl.setText('แม่เหล็กเคลื่อนที่ → เกิดไฟฟ้า');
+  return { g, update(t) { const x = 0.12 * Math.sin(t * 3); magnet.position.x = 0.1 + x; const sp = Math.abs(Math.cos(t * 3)); bg.material.opacity = sp; bg.scale.setScalar(0.08 + 0.12 * sp); } };
+}
+function mkWave(len = 0.5) {
+  const g = new THREE.Group(), N = 90;
+  const mkLine = (color) => { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); const l = new THREE.Line(geo, new THREE.LineBasicMaterial({ color })); g.add(l); return l; };
+  const E = mkLine(0xf87171), B = mkLine(0x60a5fa);
+  const stemsE = [], stemsB = [];
+  for (let i = 0; i < 14; i++) {
+    const se = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 1, 4), basic(0xf87171, { transparent: true, opacity: 0.6 })); g.add(se); stemsE.push(se);
+    const sb = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 1, 4), basic(0x60a5fa, { transparent: true, opacity: 0.6 })); sb.rotation.x = Math.PI / 2; g.add(sb); stemsB.push(sb);
+  }
+  const axis = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, len, 6), basic(0xe2e8f0)); axis.rotation.z = Math.PI / 2; axis.position.y = 0.13; g.add(axis);
+  const le = makeLabel('#f87171', 0.32), lb = makeLabel('#60a5fa', 0.32); le.position.set(-len / 2, 0.24, 0); lb.position.set(-len / 2, 0.13, 0.1); g.add(le, lb); le.setText('สนามไฟฟ้า'); lb.setText('สนามแม่เหล็ก');
+  return {
+    g, update(t) {
+      const pe = E.geometry.attributes.position, pb = B.geometry.attributes.position;
+      for (let i = 0; i < N; i++) { const x = -len / 2 + len * i / (N - 1), ph = x * 28 - t * 6, a = 0.07 * Math.sin(ph); pe.setXYZ(i, x, 0.13 + a, 0); pb.setXYZ(i, x, 0.13, a); }
+      pe.needsUpdate = pb.needsUpdate = true;
+      stemsE.forEach((s, i) => { const x = -len / 2 + len * (i + 0.5) / 14, a = 0.07 * Math.sin(x * 28 - t * 6); s.position.set(x, 0.13 + a / 2, 0); s.scale.y = Math.abs(a) + 1e-4; });
+      stemsB.forEach((s, i) => { const x = -len / 2 + len * (i + 0.5) / 14, a = 0.07 * Math.sin(x * 28 - t * 6); s.position.set(x, 0.13, a / 2); s.scale.y = Math.abs(a) + 1e-4; });
+    },
+  };
+}
+function mkPhoto() {
+  const g = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, 0.14), mat(0x94a3b8, { roughness: 0.2 })); plate.position.y = 0.04; g.add(plate);
+  const ph = [], el = [];
+  for (let i = 0; i < 6; i++) { const p = glow(0xfde047, 0.05); g.add(p); ph.push(p); const e = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), basic(0x22d3ee)); e.add(glow(0x22d3ee, 0.05)); g.add(e); el.push(e); }
+  const lp = makeLabel('#fde047', 0.36), le = makeLabel('#22d3ee', 0.36); lp.position.set(-0.13, 0.27, 0); le.position.set(0.15, 0.2, 0); g.add(lp, le); lp.setText('แสง (โฟตอน)'); le.setText('อิเล็กตรอนหลุด');
+  return {
+    g, update(t) {
+      ph.forEach((p, i) => { const k = ((t * 0.7 + i / 6) % 1); p.position.set(-0.16 + 0.16 * k + (i % 3) * 0.03, 0.3 - 0.25 * k, -0.04 + (i % 2) * 0.06); p.material.opacity = k < 0.95 ? 1 : 0; });
+      el.forEach((e, i) => { const k = ((t * 0.7 + i / 6 + 0.5) % 1); e.position.set(0.02 + 0.16 * k + (i % 3) * 0.02, 0.05 + 0.18 * k, -0.04 + (i % 2) * 0.06); e.visible = k > 0.05; });
+    },
+  };
+}
+function mkAtom() {
+  const g = new THREE.Group(), nuc = new THREE.Group(); nuc.position.y = 0.16; g.add(nuc);
+  for (let i = 0; i < 8; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.014, 12, 10), mat(i % 2 ? 0xef4444 : 0x94a3b8)); s.position.set((Math.random() - 0.5) * 0.025, (Math.random() - 0.5) * 0.025, (Math.random() - 0.5) * 0.025); nuc.add(s); }
+  nuc.add(glow(0xf87171, 0.08, 0.6));
+  const R = [0.06, 0.095, 0.13], rings = R.map((r) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.0018, 4, 72), basic(0xa5b4fc, { transparent: true, opacity: 0.7 })); m.rotation.x = Math.PI / 2; m.position.y = 0.16; g.add(m); return m; });
+  const e = new THREE.Mesh(new THREE.SphereGeometry(0.01, 12, 8), basic(0x22d3ee)); e.add(glow(0x22d3ee, 0.06)); g.add(e);
+  const photon = glow(0xa855f7, 0.07); g.add(photon); photon.visible = false;
+  const lbl = makeLabel('#c4b5fd', 0.5); lbl.position.set(0, 0.33, 0); g.add(lbl);
+  let lvl = 2, jumpT = 0, a = 0;
+  return {
+    g, update(t, dt) {
+      jumpT += dt; a += dt * (3.5 - lvl);
+      if (jumpT > 2.2) { jumpT = 0; const from = lvl; lvl = lvl === 0 ? 2 : lvl - 1; if (lvl < from) { photon.visible = true; photon.position.set(Math.cos(a) * R[from], 0.16, Math.sin(a) * R[from]); photon.userData.v = photon.position.clone().sub(new THREE.Vector3(0, 0.16, 0)).normalize(); photon.userData.t = 0; photon.material.color.set(from - lvl === 2 ? 0x8b5cf6 : 0xef4444); lbl.setText('อิเล็กตรอนลดระดับพลังงาน → ปล่อยแสง'); } else lbl.setText('อิเล็กตรอนรับพลังงาน → ขึ้นระดับสูง'); }
+      e.position.set(Math.cos(a) * R[lvl], 0.16, Math.sin(a) * R[lvl]);
+      rings.forEach((r, i) => { r.material.opacity = i === lvl ? 1 : 0.35; });
+      if (photon.visible) { photon.userData.t += dt; photon.position.addScaledVector(photon.userData.v, dt * 0.25); if (photon.userData.t > 1) photon.visible = false; }
+    },
+  };
+}
+function mkPhone() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.17, 0.012), mat(0x111827, { roughness: 0.2 })); body.position.y = 0.11; g.add(body);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.155), new THREE.MeshBasicMaterial({ map: canvasTex(128, 248, (c, w, h) => {
+    const gr = c.createLinearGradient(0, 0, w, h); gr.addColorStop(0, '#4f46e5'); gr.addColorStop(1, '#db2777'); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+    c.fillStyle = 'rgba(255,255,255,0.9)'; for (let i = 0; i < 12; i++) { c.beginPath(); c.roundRect(12 + (i % 3) * 38, 40 + Math.floor(i / 3) * 44, 28, 28, 7); c.fill(); }
+    c.font = 'bold 22px sans-serif'; c.fillText('12:00', 34, 28);
+  }) }));
+  scr.position.set(0, 0.11, 0.0065); g.add(scr);
+  const sat = new THREE.Group(); const sb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), mat(0xfbbf24, { roughness: 0.3 })); sat.add(sb);
+  for (const x of [-0.045, 0.045]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.002, 0.025), mat(0x1e3a8a)); p.position.x = x; sat.add(p); }
+  g.add(sat);
+  const beam = glow(0x22d3ee, 0.05); g.add(beam);
+  const lbl = makeLabel('#7dd3fc', 0.5); lbl.position.set(0, 0.32, 0); g.add(lbl); lbl.setText('ชิป · GPS · ไร้สาย');
+  return { g, update(t) { sat.position.set(Math.cos(t * 0.8) * 0.16, 0.27, Math.sin(t * 0.8) * 0.16); sat.rotation.y = -t * 0.8; const k = (t * 1.2) % 1; beam.position.lerpVectors(sat.position, new THREE.Vector3(0, 0.15, 0.01), k); beam.material.opacity = 1 - k; } };
+}
+function mkTelescope() {
+  const g = new THREE.Group(), wood = mat(0x92400e);
+  for (let i = 0; i < 3; i++) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.13, 6), wood); const a = i * 2.1; l.position.set(Math.cos(a) * 0.03 - 0.08, 0.06, Math.sin(a) * 0.03); l.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35); g.add(l); }
+  const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.022, 0.2, 16), mat(0xa16207, { roughness: 0.4 })); tube.position.set(-0.05, 0.15, 0); tube.rotation.z = -0.9; g.add(tube);
+  const jup = new THREE.Mesh(new THREE.SphereGeometry(0.045, 28, 20), new THREE.MeshPhongMaterial({ map: canvasTex(128, 64, (c, w, h) => { ['#fde68a', '#d97706', '#fef3c7', '#b45309', '#fde68a', '#f59e0b', '#fef3c7'].forEach((col, i) => { c.fillStyle = col; c.fillRect(0, i * h / 7, w, h / 7 + 1); }); c.fillStyle = '#b91c1c'; c.beginPath(); c.ellipse(80, 40, 9, 5, 0, 0, 7); c.fill(); }) }));
+  jup.position.set(0.12, 0.27, 0); g.add(jup);
+  const moons = [0.07, 0.09, 0.115, 0.14].map((r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.007, 10, 8), basic(0xe2e8f0)); g.add(m); return { m, r }; });
+  const lbl = makeLabel('#fde68a', 0.5); lbl.position.set(0.12, 0.38, 0); g.add(lbl); lbl.setText('ดวงจันทร์ 4 ดวงของดาวพฤหัสบดี');
+  return { g, update(t) { jup.rotation.y = t * 0.6; moons.forEach(({ m, r }, i) => { const a = t * (1.6 - i * 0.3) + i * 1.7; m.position.set(0.12 + Math.cos(a) * r, 0.27 + Math.sin(a) * r * 0.12, Math.sin(a) * r * 0.35); }); } };
+}
+function mkSolar() {
+  const g = new THREE.Group();
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.008, 0.15), new THREE.MeshPhongMaterial({ map: canvasTex(128, 96, (c, w, h) => { c.fillStyle = '#1e3a8a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#93c5fd'; c.lineWidth = 2; for (let x = 0; x <= w; x += 16) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.stroke(); } for (let y = 0; y <= h; y += 16) { c.beginPath(); c.moveTo(0, y); c.lineTo(w, y); c.stroke(); } }), shininess: 80 }));
+  panel.position.y = 0.07; panel.rotation.x = -0.45; g.add(panel);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 6), mat(0x94a3b8)); leg.position.y = 0.035; g.add(leg);
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(0.035, 20, 14), basic(0xfde047)); sun.position.set(-0.12, 0.3, -0.1); sun.add(glow(0xfbbf24, 0.22)); g.add(sun);
+  const ph = []; for (let i = 0; i < 5; i++) { const p = glow(0xfde047, 0.04); g.add(p); ph.push(p); }
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.018, 12, 10), basic(0xfef9c3)); bulb.position.set(0.14, 0.1, 0.06); const bg = glow(0xfde047, 0.12); bulb.add(bg); g.add(bulb);
+  const lbl = makeLabel('#fde68a', 0.5); lbl.position.set(0.02, 0.25, 0.1); g.add(lbl); lbl.setText('แสง → ไฟฟ้า');
+  return { g, update(t) { ph.forEach((p, i) => { const k = (t * 0.8 + i / 5) % 1; p.position.lerpVectors(sun.position, new THREE.Vector3(-0.06 + i * 0.03, 0.08, 0), k); }); bg.material.opacity = 0.7 + 0.3 * Math.sin(t * 6); } };
+}
+function mkChip() {
+  const g = new THREE.Group();
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.01, 0.2), mat(0x065f46)); board.position.y = 0.01; g.add(board);
+  const chip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.08), mat(0x111827, { roughness: 0.3 })); chip.position.y = 0.024; g.add(chip);
+  for (let i = 0; i < 8; i++) for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.004, 0.014), mat(0xd1d5db)); p.position.set(-0.035 + i * 0.01, 0.018, s * 0.047); g.add(p); }
+  const traces = [];
+  for (let i = 0; i < 10; i++) { const tr = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.002, 0.07), basic(0xfbbf24, { transparent: true, opacity: 0.4 })); tr.position.set(-0.1 + i * 0.022, 0.016, (i % 2 ? 1 : -1) * 0.07); g.add(tr); traces.push(tr); }
+  const lbl = makeLabel('#6ee7b7', 0.5); lbl.position.set(0, 0.14, 0); g.add(lbl); lbl.setText('ทรานซิสเตอร์นับพันล้านตัวในชิป');
+  return { g, update(t) { traces.forEach((tr, i) => { tr.material.opacity = 0.25 + 0.75 * Math.max(0, Math.sin(t * 5 - i * 0.7)); }); } };
+}
+function mkRadio() {
+  const g = new THREE.Group();
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.02, 0.3, 4), mat(0xdc2626)); mast.position.y = 0.15; g.add(mast);
+  for (let i = 1; i < 5; i++) { const w = new THREE.Mesh(new THREE.TorusGeometry(0.02 - i * 0.003, 0.002, 4, 8), mat(0xf8fafc)); w.rotation.x = Math.PI / 2; w.position.y = i * 0.06; g.add(w); }
+  const rings = []; for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 4, 48), basic(0x7dd3fc, { transparent: true, opacity: 0.8 })); r.rotation.x = Math.PI / 2; r.position.y = 0.29; g.add(r); rings.push(r); }
+  const phone = mkPhone(); phone.g.scale.setScalar(0.6); phone.g.position.set(0.18, 0, 0.05); g.add(phone.g);
+  return { g, update(t) { rings.forEach((r, i) => { const k = (t * 0.6 + i / 4) % 1; r.scale.setScalar(0.02 + k * 0.25); r.material.opacity = 0.9 * (1 - k); }); phone.update(t); } };
+}
+
+function mkSat() {
+  const sat = new THREE.Group(); sat.add(new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.026, 0.026), mat(0xfbbf24, { roughness: 0.3 })));
+  for (const x of [-0.04, 0.04]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.002, 0.022), mat(0x1e3a8a)); p.position.x = x; sat.add(p); }
+  return sat;
+}
+function mkGPS() {
+  const g = new THREE.Group(), e = mkEarth(0.08, false); e.g.position.y = 0.16; g.add(e.g);
+  const sats = [0, 2.1, 4.2].map((a0) => { const s = mkSat(); g.add(s); return { s, a0 }; });
+  const pin = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.03, 12), basic(0xef4444)); pin.rotation.x = Math.PI; g.add(pin);
+  const beams = sats.map(() => { const b = glow(0x22d3ee, 0.04); g.add(b); return b; });
+  const clk = makeLabel('#fde68a', 0.55); clk.position.set(0, 0.36, 0); g.add(clk); clk.setText('ปรับเวลาตามสัมพัทธภาพ → ตำแหน่งแม่น');
+  return { g, update(t) {
+    const pp = new THREE.Vector3(Math.cos(t * 0.4) * 0.06, 0.16 + 0.055, Math.sin(t * 0.4) * 0.06); pin.position.copy(pp); pin.position.y += 0.012;
+    sats.forEach(({ s, a0 }, i) => { const a = a0 + t * 0.5; s.position.set(Math.cos(a) * 0.2, 0.16 + Math.sin(a * 0.7 + i) * 0.08 + 0.05, Math.sin(a) * 0.2); s.rotation.y = -a; const k = (t * 1.1 + i / 3) % 1; beams[i].position.lerpVectors(s.position, pp, k); beams[i].material.opacity = 1 - k; });
+    e.update(t);
+  } };
+}
+
+// =====================================================================
+// AR 1 · ไทม์แมชชีนฟิสิกส์ (ขั้นสร้างความสนใจ)
+// =====================================================================
+const ERAS = [
+  { s: 'อริสโตเติล', who: 'อริสโตเติล (Aristotle)', year: 'ราว 350 ปีก่อน ค.ศ.', modern: false, make: mkTemple,
+    idea: 'นักปราชญ์กรีกใช้การสังเกตและการคิดหาเหตุผล อธิบายธรรมชาติ เช่น เชื่อว่า <b>วัตถุหนักตกถึงพื้นเร็วกว่าวัตถุเบา</b> แต่ยังไม่ได้ทดลองตรวจสอบ',
+    lesson: 'ความรู้ยุคแรกมาจากการสังเกตและการคิด ซึ่งอาจผิดได้ถ้าไม่ตรวจสอบด้วยการทดลอง' },
+  { s: 'กาลิเลโอ', who: 'กาลิเลโอ กาลิเลอี (Galileo Galilei)', year: 'ค.ศ. 1564–1642', modern: false, make: mkTower, galileo: true,
+    idea: 'ใช้<b>การทดลองและการวัด</b>ตรวจสอบแนวคิดเดิม พบว่าถ้าไม่คิดแรงต้านอากาศ วัตถุหนักและเบาตกถึงพื้นพร้อมกัน และใช้กล้องโทรทรรศน์ค้นพบดวงจันทร์ของดาวพฤหัสบดี',
+    lesson: 'หลักฐานจากการทดลองทำให้ความรู้เดิมเปลี่ยนไป ลองทายแล้วกด “ปล่อยลูกเหล็ก!” ด้านล่าง' },
+  { s: 'นิวตัน', who: 'เซอร์ไอแซก นิวตัน (Isaac Newton)', year: 'ค.ศ. 1687', modern: false, make: mkNewton,
+    idea: 'เสนอ<b>กฎการเคลื่อนที่ 3 ข้อ</b>และ<b>กฎความโน้มถ่วงสากล</b> ใช้อธิบายได้ทั้งผลแอปเปิลที่ตกและดวงจันทร์ที่โคจรรอบโลก',
+    lesson: 'กฎทางฟิสิกส์ข้อเดียวอธิบายปรากฏการณ์ได้หลายอย่าง และใช้ทำนายสิ่งที่จะเกิดขึ้นได้' },
+  { s: 'ฟาราเดย์', who: 'ไมเคิล ฟาราเดย์ (Michael Faraday)', year: 'ค.ศ. 1831', modern: false, make: mkCoil,
+    idea: 'ทดลองพบว่า<b>แม่เหล็กที่เคลื่อนที่ผ่านขดลวดทำให้เกิดกระแสไฟฟ้า</b> (การเหนี่ยวนำแม่เหล็กไฟฟ้า)',
+    lesson: 'ความรู้นี้นำไปสร้างเครื่องกำเนิดไฟฟ้าที่ผลิตไฟฟ้าให้บ้านเราทุกวันนี้' },
+  { s: 'แมกซ์เวลล์', who: 'เจมส์ เคลิร์ก แมกซ์เวลล์ (James Clerk Maxwell)', year: 'ค.ศ. 1865', modern: false, make: () => mkWave(0.5),
+    idea: 'รวมความรู้ไฟฟ้าและแม่เหล็กเป็นทฤษฎีเดียว ทำนายว่ามี<b>คลื่นแม่เหล็กไฟฟ้า</b> และแสงก็เป็นคลื่นแม่เหล็กไฟฟ้า',
+    lesson: 'ทฤษฎีนี้นำไปสู่วิทยุ โทรทัศน์ โทรศัพท์มือถือ และ Wi‑Fi' },
+  { s: 'ไอน์สไตน์', who: 'อัลเบิร์ต ไอน์สไตน์ (Albert Einstein)', year: 'ค.ศ. 1905', modern: true, make: mkPhoto,
+    idea: 'เสนอ<b>ทฤษฎีสัมพัทธภาพพิเศษ</b> และอธิบาย<b>ปรากฏการณ์โฟโตอิเล็กทริก</b> ว่าแสงเป็นก้อนพลังงาน (โฟตอน) ที่ทำให้อิเล็กตรอนหลุดจากโลหะได้',
+    lesson: 'เป็นจุดเริ่มของฟิสิกส์ยุคใหม่ ความรู้เดิมไม่ได้ผิดทั้งหมด แต่ถูกขยายให้ครอบคลุมกว่าเดิม' },
+  { s: 'บอร์', who: 'นีลส์ บอร์ (Niels Bohr)', year: 'ค.ศ. 1913', modern: true, make: mkAtom,
+    idea: 'เสนอ<b>แบบจำลองอะตอม</b> ที่อิเล็กตรอนอยู่เป็นระดับพลังงาน เมื่อลดระดับจะปล่อยแสงสีเฉพาะ อธิบาย<b>สเปกตรัมของอะตอม</b>ได้',
+    lesson: 'นักวิทยาศาสตร์มองอะตอมโดยตรงไม่ได้ จึงสร้างแบบจำลองทางความคิดเพื่ออธิบายผลการทดลอง' },
+  { s: 'ปัจจุบัน', who: 'ฟิสิกส์กับเทคโนโลยีปัจจุบัน', year: 'ค.ศ. 1947 – ปัจจุบัน', modern: true, make: mkPhone,
+    idea: 'ความรู้ฟิสิกส์ของแข็งทำให้เกิด<b>ทรานซิสเตอร์</b> (ค.ศ. 1947) จนเป็นชิปในสมาร์ทโฟน ส่วนระบบ <b>GPS</b> ต้องปรับเวลาของดาวเทียมตามทฤษฎีสัมพัทธภาพจึงบอกตำแหน่งได้แม่น',
+    lesson: 'ฟิสิกส์สร้างเทคโนโลยี และเทคโนโลยีใหม่ก็ช่วยให้ค้นพบความรู้ใหม่ต่อไปไม่สิ้นสุด' },
+];
+const DISC_Q = [
+  'ความรู้ ทฤษฎี หลักการ หรือกฎทางวิทยาศาสตร์ที่รู้จักมีอะไรบ้าง',
+  'นักวิทยาศาสตร์มีวิธีการในการได้มาซึ่งความรู้ ทฤษฎี หลักการ หรือกฎทางวิทยาศาสตร์อย่างไร',
+  'ความรู้ ทฤษฎี หลักการ หรือกฎทางวิทยาศาสตร์ มีการเปลี่ยนแปลงและพัฒนาอย่างไร',
+  'ความรู้ ทฤษฎี หลักการ หรือกฎทางวิทยาศาสตร์ มีผลต่อการแสวงหาความรู้ใหม่ทางวิทยาศาสตร์สาขาอื่น ๆ และการพัฒนาเทคโนโลยีอย่างไร',
+];
+
+function buildAR1(root) {
+  const g = new THREE.Group(); root.add(g);
+  stagePad(g, 0.4, 0x8b5cf6);
+  const stars = starfield(g, 150);
+  const ringA = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.01, 10, 96), basic(0x7dd3fc, { transparent: true, opacity: 0.9 })); ringA.position.set(0, 0.34, -0.2); g.add(ringA);
+  const ringB = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.005, 8, 96, Math.PI * 1.6), basic(0xf0abfc, { transparent: true, opacity: 0.8 })); ringB.position.copy(ringA.position); g.add(ringB);
+  const portal = new THREE.Mesh(new THREE.CircleGeometry(0.3, 48), basic(0x4c1d95, { transparent: true, opacity: 0.35, depthWrite: false })); portal.position.copy(ringA.position); portal.position.z -= 0.005; g.add(portal);
+  const orbs = ERAS.map((e, i) => {
+    const a = Math.PI * (1 - i / (ERAS.length - 1));
+    const o = new THREE.Mesh(new THREE.SphereGeometry(0.018, 16, 12), basic(e.modern ? 0x22d3ee : 0xf59e0b));
+    o.position.set(Math.cos(a) * 0.34, 0.34 + Math.sin(a) * 0.34, -0.2); const gl = glow(e.modern ? 0x22d3ee : 0xf59e0b, 0.07); o.add(gl); g.add(o); o.userData.gl = gl; return o;
+  });
+  const flash = glow(0xffffff, 0.6, 0); flash.position.set(0, 0.2, 0); g.add(flash);
+  const stage = new THREE.Group(); stage.position.set(0, 0.036, 0.06); stage.scale.setScalar(1.35); g.add(stage);
+  const title = makeLabel('#fde68a', 0.75); title.position.set(0, 0.6, 0); g.add(title);
+  const models = ERAS.map(() => null);
+  let cur = -1, warp = 0, t = 0, tour = 0, tourOn = false;
+  const card = $('eraCard'), chips = $('eraChips');
+  chips.innerHTML = ERAS.map((e, i) => `<button data-i="${i}">${e.s}</button>`).join('');
+  $('discQ').innerHTML = DISC_Q.map((q) => `<li>${q}</li>`).join('');
+  $('discQ').querySelectorAll('li').forEach((li) => li.onclick = () => { li.classList.toggle('done'); if (li.classList.contains('done')) Sound.pop(); });
+  function show(i, silent) {
+    i = (i + ERAS.length) % ERAS.length; if (i === cur) return;
+    if (cur >= 0 && models[cur]) models[cur].g.visible = false;
+    cur = i; const e = ERAS[i];
+    if (!models[i]) { models[i] = e.make(); stage.add(models[i].g); }
+    const m = models[i]; m.g.visible = true; if (m.reset) m.reset();
+    tween(0.7, (k) => m.g.scale.setScalar(Math.max(0.001, backOut(k))));
+    warp = 1;
+    if (!silent) { Sound.whoosh(0.7); Sound.sparkle(0.35, 0.06); }
+    orbs.forEach((o, k) => { o.scale.setScalar(k === i ? 1.8 : 1); o.userData.gl.scale.setScalar(k === i ? 0.16 : 0.07); });
+    title.setText(`${e.year} · ${e.s}`);
+    chips.querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+    card.innerHTML = `<span class="yr">${e.year}</span><span class="tg ${e.modern ? 'new' : 'old'}">${e.modern ? 'ฟิสิกส์ยุคใหม่' : 'ฟิสิกส์ยุคเก่า'}</span><h4>${e.who}</h4><div class="idea">${e.idea}</div><div class="lesson">💡 ${e.lesson}</div>`;
+    $('galBox').style.display = e.galileo ? 'block' : 'none';
+    $('galMsg').textContent = ''; galPick = -1; $('galPick').querySelectorAll('button').forEach((b) => b.classList.remove('on', 'ok', 'no'));
+  }
+  chips.querySelectorAll('button').forEach((b) => b.onclick = () => { stopTour(); show(+b.dataset.i); });
+  $('eraPrev').onclick = () => { stopTour(); show(cur - 1); };
+  $('eraNext').onclick = () => { stopTour(); show(cur + 1); };
+  function stopTour() { tourOn = false; $('eraTour').textContent = '⏩ เดินทางข้ามเวลา'; }
+  $('eraTour').onclick = () => { tourOn = !tourOn; tour = 0; $('eraTour').textContent = tourOn ? '⏸ หยุดเดินทาง' : '⏩ เดินทางข้ามเวลา'; if (tourOn) show(cur + 1); };
+  let galPick = -1;
+  $('galPick').querySelectorAll('button').forEach((b) => b.onclick = () => { galPick = +b.dataset.p; $('galPick').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); });
+  $('galGo').onclick = () => {
+    const m = models[1]; if (!m || cur !== 1) return;
+    if (galPick < 0) { KIT.toast('🤔 เลือกคำทำนายก่อนนะ แล้วค่อยปล่อย'); return; }
+    stopTour(); m.reset(); $('galMsg').textContent = 'กำลังตก…'; Sound.whoosh(1.1);
+    m.drop(() => {
+      Sound.thud(true); ringPulse(g, 0xfde68a, new THREE.Vector3(0.02, 0.04, 0.04), 0.12);
+      const ok = galPick === 2;
+      $('galPick').querySelectorAll('button').forEach((x) => { x.classList.toggle('ok', +x.dataset.p === 2); x.classList.toggle('no', +x.dataset.p === galPick && !ok); });
+      $('galMsg').innerHTML = (ok ? '<span class="good">🎉 ทายถูก! </span>' : '<span class="bad">ผลไม่ตรงกับที่ทาย </span>') + 'ลูกเหล็กทั้งสองถึงพื้น<b>พร้อมกัน</b> การทดลองนี้ล้มล้างแนวคิดของอริสโตเติล แสดงว่า <b>ความรู้ทางวิทยาศาสตร์เปลี่ยนแปลงได้เมื่อมีหลักฐานใหม่</b>';
+      if (ok) { Sound.ding(); confetti(); } else Sound.buzz();
+    });
+  };
+  show(0, true);
+  return {
+    onShow() {},
+    update(dt) {
+      t += dt; warp = Math.max(0, warp - dt * 1.4);
+      ringA.rotation.z += dt * (0.25 + 7 * warp); ringB.rotation.z -= dt * (0.4 + 9 * warp);
+      stars.rotation.y += dt * (0.03 + 2.5 * warp); stars.scale.setScalar(1 - 0.25 * warp);
+      flash.material.opacity = warp * 0.9; flash.scale.setScalar(0.3 + warp * 0.9);
+      portal.material.opacity = 0.3 + 0.25 * warp + 0.08 * Math.sin(t * 2);
+      orbs.forEach((o, k) => { o.userData.gl.material.opacity = 0.6 + 0.4 * Math.sin(t * 3 + k); });
+      const m = models[cur]; if (m) m.update(t, dt);
+      if (tourOn) { tour += dt; if (tour > 5.5) { tour = 0; if (cur === ERAS.length - 1) stopTour(); else show(cur + 1); } }
+    },
+    explain() {
+      return '<div class="why"><b>เส้นเวลา</b> อ่านจากซ้ายไปขวาบนวงแหวน สีส้ม = ฟิสิกส์ยุคเก่า · สีฟ้า = ฟิสิกส์ยุคใหม่</div>' +
+        '<div class="why">สังเกตว่าแต่ละยุค <b>ได้ความรู้มาด้วยวิธีใด</b> (สังเกต ทดลอง วัด สร้างแบบจำลอง) และ <b>ความรู้นั้นนำไปสู่อะไรต่อ</b></div>' +
+        '<div class="why">ใช้คำตอบตอบ <b>คำถามชวนคิด 4 ข้อ</b> ในแผง แตะข้อที่กลุ่มอภิปรายแล้วเพื่อทำเครื่องหมาย</div>';
+    },
+  };
+}
+
+// =====================================================================
+// AR 2 · กล่องปริศนา (ขั้นสำรวจและค้นหา + กล่องเทียบในขั้นขยายความรู้)
+// =====================================================================
+// วัตถุตามแผน: ลวดเสียบกระดาษ ลูกแก้ว ลูกเต๋า ไม้จิ้มฟัน ถุงชา ถุงทราย
+const OBJS = [
+  { k: 'clip', n: 'ลวดเสียบกระดาษ', m: 1, r: 0.011, e: 0.35, mu: 0.3, roll: false, soft: false, f: 3600, vol: 0.55 },
+  { k: 'marble', n: 'ลูกแก้ว', m: 5.5, r: 0.016, e: 0.5, mu: 0.02, roll: true, soft: false, f: 2600, vol: 0.9 },
+  { k: 'dice', n: 'ลูกเต๋า', m: 4, r: 0.015, e: 0.32, mu: 0.55, roll: false, soft: false, f: 1400, vol: 0.85 },
+  { k: 'pick', n: 'ไม้จิ้มฟัน', m: 0.15, r: 0.006, e: 0.22, mu: 0.36, roll: false, soft: false, f: 2300, vol: 0.22 },
+  { k: 'tea', n: 'ถุงชา', m: 2, r: 0.018, e: 0.03, mu: 0.7, roll: false, soft: true, f: 420, vol: 0.3 },
+  { k: 'sand', n: 'ถุงทราย', m: 60, r: 0.026, e: 0.02, mu: 0.62, roll: false, soft: true, f: 170, vol: 1 },
+];
+const BOX_EMPTY = 120;   // มวลกล่องโลหะเปล่า (g)
+const ACTS = { lift: 'ยก', shake: 'เขย่า', flip: 'พลิก', tilt: 'เอียง' };
+
+// เสียงของวัตถุในกล่อง (สังเคราะห์สด ๆ ไม่ต้องโหลดไฟล์)
+const BoxSound = {
+  hit(o, s) {
+    if (!Sound.ready()) return;
+    const v = Math.min(1, s) * o.vol;
+    if (o.k === 'clip') { Sound.noise(0.05, 0.22 * v, 4200, 3000, 6, 0.002); Sound.tone(3600, 0.07, 'sine', 0.06 * v); }
+    else if (o.k === 'marble') { Sound.bell(2600, 0, 0.16 * v, 0.28); Sound.noise(0.03, 0.12 * v, 3000, 2000, 4, 0.002); }
+    else if (o.k === 'dice') { Sound.noise(0.05, 0.3 * v, 1500, 1100, 3, 0.002); Sound.tone(620, 0.06, 'sine', 0.1 * v); }
+    else if (o.k === 'pick') { Sound.noise(0.025, 0.12 * v, 2300, 1800, 5, 0.002); }
+    else if (o.k === 'tea') { Sound.noise(0.07, 0.12 * v, 500, 250, 0.7, 0.005, 'lowpass'); }
+    else { Sound.tone(130, 0.2, 'sine', 0.35 * v, 0, 70); Sound.noise(0.14, 0.2 * v, 300, 120, 0.7, 0.005, 'lowpass'); }
+    // กล่องโลหะสั่น ("แก๊ง") แรงตามความแข็งและมวลของวัตถุ
+    const box = v * (o.soft ? 0.25 : 0.6) * Math.min(1, 0.35 + o.m / 8);
+    if (box > 0.03) { Sound.tone(760, 0.16, 'sine', 0.08 * box); Sound.tone(1230, 0.11, 'sine', 0.05 * box); }
+    if (navigator.vibrate && v > 0.12) { const now = performance.now(); if (now - (this.vt || 0) > 70) { this.vt = now; try { navigator.vibrate(Math.round(8 + 32 * v)); } catch (e) {} } }
+  },
+  // เสียงกลิ้ง/ไถลต่อเนื่อง
+  loop: null,
+  slide(o, speed) {
+    if (!Sound.ready()) return;
+    const c = Sound.ctx;
+    if (!this.loop) {
+      const len = c.sampleRate * 2, b = c.createBuffer(1, len, c.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const src = c.createBufferSource(); src.buffer = b; src.loop = true;
+      const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; const gn = c.createGain(); gn.gain.value = 0;
+      src.connect(f).connect(gn).connect(Sound.out); src.start(); this.loop = { f, gn };
+    }
+    const target = Math.min(0.22, speed * (o.roll ? 0.9 : 0.35) * o.vol);
+    this.loop.f.frequency.setTargetAtTime(o.roll ? 700 + speed * 900 : o.f * 0.8, c.currentTime, 0.03);
+    this.loop.gn.gain.setTargetAtTime(target, c.currentTime, 0.04);
+  },
+};
+
+function mkObjMesh(o) {
+  const g = new THREE.Group();
+  if (o.k === 'clip') { const t = new THREE.Mesh(new THREE.TorusGeometry(0.008, 0.0016, 6, 20), mat(0xd1d5db, { roughness: 0.15 })); t.scale.set(1.6, 1, 1); t.rotation.x = Math.PI / 2; g.add(t); const t2 = t.clone(); t2.scale.set(1.1, 0.7, 1); g.add(t2); }
+  else if (o.k === 'marble') { const s = new THREE.Mesh(new THREE.SphereGeometry(o.r, 24, 16), new THREE.MeshPhongMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.85, shininess: 120 })); g.add(s); const sw = new THREE.Mesh(new THREE.TorusGeometry(o.r * 0.55, o.r * 0.18, 6, 20), mat(0xf97316)); s.add(sw); }
+  else if (o.k === 'dice') { const b = new THREE.Mesh(new THREE.BoxGeometry(o.r * 1.6, o.r * 1.6, o.r * 1.6), mat(0xffffff, { roughness: 0.4 })); g.add(b); const pip = new THREE.SphereGeometry(o.r * 0.16, 8, 6), pm = basic(0x111827); [[0, 0], [0.4, 0.4], [-0.4, -0.4]].forEach(([a, c]) => { const p = new THREE.Mesh(pip, pm); p.position.set(a * o.r, o.r * 0.8, c * o.r); g.add(p); }); }
+  else if (o.k === 'pick') { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0018, 0.06, 6), mat(0xe7c99a)); c.rotation.z = Math.PI / 2; g.add(c); }
+  else if (o.k === 'tea') { const b = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.008, 0.03), mat(0xf5f0e1, { roughness: 0.9 })); g.add(b); const tag = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.002, 0.016), mat(0xdc2626)); tag.position.set(0.035, 0, 0); g.add(tag); }
+  else { const s = new THREE.Mesh(new THREE.SphereGeometry(o.r, 16, 12), mat(0xb08850, { roughness: 0.95, flatShading: true })); s.scale.set(1.5, 0.75, 1.1); g.add(s); const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.006, 0.014, 8), mat(0x78350f)); tie.position.set(o.r * 1.4, 0, 0); tie.rotation.z = Math.PI / 2; g.add(tie); }
+  const gl = glow(0x7dd3fc, 0.09, 0); g.add(gl); g.userData.gl = gl;
+  return g;
+}
+
+// กล่องโลหะ 1 ใบ + การจำลองวัตถุข้างในแบบ 2 มิติ (ในกรอบของกล่อง)
+function makeMysteryBox(parent, tint = 0x9aa4b2) {
+  const W = 0.34, Hh = 0.12, D = 0.16, L = 0.16, H = 0.05;   // ขนาดภายนอก/ครึ่งความยาวภายใน
+  const pivot = new THREE.Group(); parent.add(pivot);
+  const shell = new THREE.Group(); pivot.add(shell);
+  const metal = new THREE.MeshPhongMaterial({ color: tint, shininess: 95, specular: 0x777777, transparent: true, opacity: 1 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, Hh, D), metal); shell.add(body);
+  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(body.geometry), new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.9 })); shell.add(edges);
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(W + 0.004, 0.006, D + 0.004), mat(0x64748b)); seam.position.y = Hh * 0.3; shell.add(seam);
+  const screwG = new THREE.CylinderGeometry(0.007, 0.007, 0.004, 10), screwM = mat(0x475569);
+  for (const x of [-W / 2 + 0.02, W / 2 - 0.02]) for (const z of [-D / 2 + 0.02, D / 2 - 0.02]) { const s = new THREE.Mesh(screwG, screwM); s.position.set(x, Hh / 2 + 0.002, z); shell.add(s); }
+  const xray = new THREE.Mesh(new THREE.BoxGeometry(W * 1.01, Hh * 1.01, D * 1.01), basic(0x38bdf8, { transparent: true, opacity: 0, wireframe: true })); shell.add(xray);
+  const tag = makeLabel('#fde68a', 0.42); tag.position.set(0, 0.11, 0); pivot.add(tag);
+  const objHolder = new THREE.Group(); pivot.add(objHolder);
+  const st = { o: null, mesh: null, p: new THREE.Vector2(0, -H), v: new THREE.Vector2(), ang: 0, spin: 0, pose: { x: 0, y: Hh / 2, th: 0 }, prev: null, pv: null, motion: null, rev: 0, meas: null, cool: 0, slideAcc: 0 };
+  const y0 = Hh / 2 + 0.002;
+  function setObj(o) {
+    st.o = o; if (st.mesh) { objHolder.remove(st.mesh); }
+    st.mesh = mkObjMesh(o); objHolder.add(st.mesh); st.mesh.visible = st.rev > 0.01;
+    st.p.set((Math.random() - 0.5) * 0.1, -H + o.r); st.v.set(0, 0); st.ang = 0;
+  }
+  function setReveal(k) {
+    st.rev = k; metal.opacity = 1 - 0.8 * k; metal.depthWrite = k < 0.5; edges.material.opacity = 0.9 - 0.5 * k; xray.material.opacity = 0.55 * k;
+    if (st.mesh) { st.mesh.visible = k > 0.01; st.mesh.userData.gl.material.opacity = k; }
+  }
+  // ท่าทางกล่องตามเวลา: ยก เขย่า พลิก เอียง
+  function poseAt(type, t) {
+    let x = 0, y = y0, th = 0;
+    if (type === 'lift') { const T = 2.2; y += t < 0.5 ? 0.15 * smooth(t / 0.5) : t < 1.6 ? 0.15 + 0.004 * Math.sin(t * 9) : 0.15 * (1 - smooth(clamp((t - 1.6) / 0.6, 0, 1))); return { x, y, th, T }; }
+    if (type === 'shake') { const T = 1.9, env = Math.sin(Math.PI * clamp(t / T, 0, 1)); x = 0.034 * Math.sin(2 * Math.PI * 4.6 * t) * env; th = 0.06 * Math.sin(2 * Math.PI * 4.6 * t + 1.2) * env; y += 0.05 * env; return { x, y, th, T }; }
+    if (type === 'flip') { const T = 2.8; const a = t < 0.7 ? Math.PI * smooth(t / 0.7) : t < 1.5 ? Math.PI : t < 2.2 ? Math.PI * (1 - smooth((t - 1.5) / 0.7)) : 0; th = a; y += 0.12 * Math.sin(Math.min(Math.PI, Math.PI * t / 2.4)) + 0.002; return { x, y, th, T }; }
+    if (type === 'tilt') { const T = 4.6, A = 0.44; th = t < 0.8 ? A * smooth(t / 0.8) : t < 1.9 ? A : t < 2.8 ? A * (1 - 2 * smooth((t - 1.9) / 0.9)) : t < 3.9 ? -A : -A * (1 - smooth(clamp((t - 3.9) / 0.7, 0, 1))); y += 0.175 * Math.abs(Math.sin(th)); return { x, y, th, T }; }
+    return { x, y, th, T: 0 };
+  }
+  function start(type) {
+    st.motion = { type, t: 0, T: poseAt(type, 0).T };
+    st.meas = { type, peak: 0, hits: 0, slide: 0, liftW: 0 };
+    return st.motion.T;
+  }
+  const gw = new THREE.Vector2();
+  function step(dt) {
+    let pose = { x: 0, y: y0, th: 0 };
+    if (st.motion) { st.motion.t += dt; pose = poseAt(st.motion.type, st.motion.t); if (st.motion.t >= st.motion.T) { st.motion = null; pose = { x: 0, y: y0, th: 0 }; } }
+    // ความเร่งของกล่อง (หาจากการเปลี่ยนตำแหน่ง) → แรงเทียมที่วัตถุข้างในรู้สึก
+    const pos = new THREE.Vector2(pose.x, pose.y);
+    let ax = 0, ay = 0;
+    if (st.prev && dt > 0) { const vx = (pos.x - st.prev.x) / dt, vy = (pos.y - st.prev.y) / dt; if (st.pv) { ax = (vx - st.pv.x) / dt; ay = (vy - st.pv.y) / dt; } st.pv = { x: vx, y: vy }; }
+    st.prev = pos; ax = clamp(ax, -60, 60); ay = clamp(ay, -60, 60);
+    pivot.position.set(pose.x, pose.y, 0); pivot.rotation.z = pose.th;
+    if (st.meas && st.motion && st.motion.type === 'lift' && st.motion.t > 0.6 && st.motion.t < 1.5) st.meas.liftW = BOX_EMPTY + (st.o ? st.o.m : 0);
+    const o = st.o; if (!o) return;
+    const c = Math.cos(pose.th), s = Math.sin(pose.th);
+    const gxW = -ax, gyW = -9.8 - ay;                 // แรงโน้มถ่วง + แรงเทียม (ต่อหน่วยมวล) ในกรอบโลก
+    gw.set(gxW * c + gyW * s, -gxW * s + gyW * c);    // หมุนเข้ากรอบกล่อง
+    const n = 4, h = dt / n, Lx = L - o.r, Ly = H - o.r;
+    let slideSpeed = 0;
+    for (let k = 0; k < n; k++) {
+      st.v.addScaledVector(gw, h);
+      st.p.addScaledVector(st.v, h);
+      const walls = [[0, -1, Ly], [0, 1, Ly], [1, -1, Lx], [1, 1, Lx]];   // [แกน, ทิศ, ขอบ]
+      for (const [ax2, sg, lim] of walls) {
+        const pv = ax2 ? st.p.x : st.p.y, vv = ax2 ? st.v.x : st.v.y;
+        if (sg * pv > lim) {
+          if (ax2) st.p.x = sg * lim; else st.p.y = sg * lim;
+          const vin = sg * vv;   // ความเร็วพุ่งเข้าผนัง
+          if (vin > 0) {
+            if (vin > 0.07 && st.cool <= 0) { const sN = clamp(vin / 1.1, 0, 1); BoxSound.hit(o, sN); st.cool = 0.035; if (st.meas) { st.meas.peak = Math.max(st.meas.peak, sN * o.vol); if (sN > 0.12) st.meas.hits++; } if (!o.soft && Math.random() < 0.6) st.spin = (Math.random() - 0.5) * 30; }
+            const nv = vin > 0.07 ? -o.e * vin : 0;
+            if (ax2) st.v.x = sg * nv; else st.v.y = sg * nv;
+          }
+          // แรงเสียดทานตามผิวที่สัมผัส
+          const gN = Math.abs(ax2 ? gw.x : gw.y), pressing = sg * (ax2 ? gw.x : gw.y) > 0;
+          if (pressing) {
+            const tv = ax2 ? st.v.y : st.v.x, tg = ax2 ? gw.y : gw.x;
+            let nt = tv;
+            if (o.roll) nt = tv * (1 - 0.25 * h);
+            else if (Math.abs(tv) < 0.02 && Math.abs(tg) <= o.mu * gN) nt = 0;
+            else { const dv = o.mu * gN * h; nt = Math.abs(tv) <= dv ? 0 : tv - Math.sign(tv) * dv; }
+            if (ax2) st.v.y = nt; else st.v.x = nt;
+            slideSpeed = Math.max(slideSpeed, Math.abs(nt));
+          }
+        }
+      }
+    }
+    st.cool -= dt;
+    if (slideSpeed > 0.03 && st.meas) st.meas.slide += dt;
+    BoxSound.slide(o, slideSpeed > 0.03 ? slideSpeed : 0);
+    if (o.roll) st.ang -= st.v.x * dt / o.r; else { st.ang += st.spin * dt; st.spin *= Math.pow(0.02, dt); }
+    if (st.mesh) { st.mesh.position.set(st.p.x, st.p.y, 0); st.mesh.rotation.z = st.ang; }
+  }
+  return { pivot, tag, st, setObj, setReveal, start, step, busy: () => !!st.motion, get o() { return st.o; } };
+}
+
+function buildAR2(root) {
+  const g = new THREE.Group(); root.add(g);
+  stagePad(g, 0.42, 0x38bdf8);
+  starfield(g, 90);
+  const table = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.012, 0.3), mat(0x7c4a1e, { roughness: 0.7 })); table.position.y = 0.04; g.add(table);
+  const top = new THREE.Group(); top.position.y = 0.046; g.add(top);
+  const A = makeMysteryBox(top), B = makeMysteryBox(top, 0x86efac); B.pivot.visible = false; B.tag.setText('');
+  const NBOX = 6;
+  let order = shuffle([0, 1, 2, 3, 4, 5]), cur = 0, cmpOn = false, cmpObj = -1, busy = false, hyp = -1;
+  const boxes = Array.from({ length: NBOX }, () => ({ obs: {}, solved: false, revealed: false, tries: 0 }));
+  const meters = $('meters'), table2 = $('obsTable');
+  // แถบเลือกกล่อง
+  function paintChips() {
+    $('boxChips').innerHTML = Array.from({ length: NBOX }, (_, i) => `<button data-i="${i}" class="${i === cur ? 'on' : ''}">${boxes[i].solved ? '✅' : '📦'} กล่อง ${i + 1}</button>`).join('') +
+      `<button disabled style="opacity:.9">ไขได้ ${boxes.filter((b) => b.solved).length}/6</button>`;
+    $('boxChips').querySelectorAll('button[data-i]').forEach((b) => b.onclick = () => { if (!busy) selectBox(+b.dataset.i); });
+  }
+  $('hypChips').innerHTML = OBJS.map((o, i) => `<button data-i="${i}">${o.n}</button>`).join('');
+  $('hypChips').querySelectorAll('button').forEach((b) => b.onclick = () => { hyp = +b.dataset.i; $('hypChips').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); Sound.pop(); });
+  $('cmpChips').innerHTML = OBJS.map((o, i) => `<button data-i="${i}">${o.n}</button>`).join('');
+  $('cmpChips').querySelectorAll('button').forEach((b) => b.onclick = () => { cmpObj = +b.dataset.i; B.setObj(OBJS[cmpObj]); B.setReveal(0); B.tag.setText('กล่องเทียบ: ' + OBJS[cmpObj].n); $('cmpChips').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); B.pivot.visible = true; layout(); Sound.pop(); paintMeters(); });
+  let baseA = 0, baseAT = 0, sc = 1, scT = 1;
+  function layout() {
+    const two = cmpOn && cmpObj >= 0;
+    B.pivot.visible = two; baseAT = two ? -0.2 : 0; scT = two ? 0.82 : 1;
+  }
+  function selectBox(i) {
+    cur = i; A.setObj(OBJS[order[i]]); A.setReveal(boxes[i].revealed ? 1 : 0); A.tag.setText(`กล่อง ${i + 1}`);
+    hyp = -1; $('hypChips').querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+    $('boxMsg').innerHTML = boxes[i].revealed ? `ข้างในคือ <b>${OBJS[order[i]].n}</b>` : '';
+    paintChips(); paintTable(); paintMeters();
+    tween(0.5, (k) => A.pivot.scale.setScalar(Math.max(0.01, backOut(k))));
+  }
+  function summary(m, o) {
+    if (m.type === 'lift') { const d = m.liftW - BOX_EMPTY; return `หนัก ≈ ${Math.round(m.liftW)} g (กล่องเปล่า ${BOX_EMPTY} g) · ${d < 0.5 ? 'แทบไม่ต่างจากกล่องเปล่า' : d < 3 ? 'หนักขึ้นเล็กน้อยมาก' : d < 10 ? 'หนักขึ้นเล็กน้อย' : 'หนักขึ้นชัดเจน'}`; }
+    const loud = m.peak < 0.05 ? 'แทบไม่ได้ยิน' : m.peak < 0.2 ? 'เบามาก' : m.peak < 0.45 ? 'เบา' : m.peak < 0.75 ? 'ดังปานกลาง' : 'ดัง';
+    const pitch = m.hits === 0 ? '' : o.f > 2000 ? ' · เสียงแหลม' : o.f > 800 ? ' · เสียงกลาง' : ' · เสียงทุ้ม';
+    const sl = m.slide > 0.25 ? ` · มีเสียงเคลื่อนไปตามพื้นกล่อง ${m.slide.toFixed(1)} s` : '';
+    return `เสียงกระทบ${loud}${pitch} · กระทบ ${m.hits} ครั้ง${sl}`;
+  }
+  function paintTable() {
+    const b = boxes[cur], rows = Object.keys(ACTS).filter((k) => b.obs[k]);
+    table2.innerHTML = `<tr><th>ทำกับกล่อง ${cur + 1}</th><th>ผลการสังเกต</th></tr>` + (rows.length ? rows.map((k) => `<tr><td>${ACTS[k]}</td><td style="text-align:left">${b.obs[k]}${b.cmp && b.cmp[k] ? `<br><span class="good">เทียบ (${OBJS[b.cmp[k].o].n}): ${b.cmp[k].s}</span>` : ''}</td></tr>`).join('') : '<tr><td colspan="2" class="muted">ยังไม่มีข้อมูล ลองกดปุ่ม ยก เขย่า พลิก เอียง</td></tr>');
+  }
+  let lastA = null, lastB = null;
+  function bar(label, val, frac, frac2) { return `<div class="meter"><span>${label}</span><span class="bar"><i style="width:${Math.round(clamp(frac, 0, 1) * 100)}%;background:linear-gradient(90deg,#38bdf8,#a78bfa)"></i>${frac2 != null ? `<i class="b" style="width:${Math.round(clamp(frac2, 0, 1) * 100)}%"></i>` : ''}</span><span class="v">${val}</span></div>`; }
+  function paintMeters() {
+    const m = lastA, mb = cmpOn && cmpObj >= 0 ? lastB : null;
+    if (!m) { meters.innerHTML = '<div class="muted">เครื่องวัดจะแสดงผลหลังทำการทดลองกับกล่อง</div>'; return; }
+    const two = mb && mb.type === m.type;
+    let h = `<div class="muted">ผลล่าสุด: ${ACTS[m.type]}${two ? ' · แถบเขียว = กล่องเทียบ' : ''}</div>`;
+    if (m.type === 'lift') h += bar('⚖️ น้ำหนักที่รู้สึก', Math.round(m.liftW) + ' g', (m.liftW - 100) / 100, two ? (mb.liftW - 100) / 100 : null);
+    else {
+      h += bar('🔊 ความดังเสียง', m.peak < 0.05 ? '—' : Math.round(m.peak * 100) + '%', m.peak, two ? mb.peak : null);
+      h += bar('💥 จำนวนครั้งกระทบ', m.hits + ' ครั้ง', m.hits / 12, two ? mb.hits / 12 : null);
+      h += bar('〰️ เสียงเคลื่อนไปตามพื้น', m.slide.toFixed(1) + ' s', m.slide / 3, two ? mb.slide / 3 : null);
+    }
+    meters.innerHTML = h;
+  }
+  async function act(type) {
+    if (busy) return;
+    busy = true; setBtns(true);
+    const T = A.start(type);
+    await new Promise((r) => setTimeout(r, (T * 1000) / Math.max(0.2, timeScale) + 300));
+    lastA = A.st.meas; boxes[cur].obs[type] = summary(lastA, A.o);
+    if (cmpOn && cmpObj >= 0) {
+      B.tag.setText('▶ กล่องเทียบ: ' + OBJS[cmpObj].n);
+      const T2 = B.start(type);
+      await new Promise((r) => setTimeout(r, (T2 * 1000) / Math.max(0.2, timeScale) + 300));
+      B.tag.setText('กล่องเทียบ: ' + OBJS[cmpObj].n);
+      lastB = B.st.meas; (boxes[cur].cmp = boxes[cur].cmp || {})[type] = { o: cmpObj, s: summary(lastB, B.o) };
+    }
+    busy = false; setBtns(false); paintTable(); paintMeters();
+  }
+  function setBtns(dis) { ['aLift', 'aShake', 'aFlip', 'aTilt'].forEach((id) => $(id).disabled = dis); }
+  $('aLift').onclick = () => act('lift'); $('aShake').onclick = () => act('shake'); $('aFlip').onclick = () => act('flip'); $('aTilt').onclick = () => act('tilt');
+  $('xrayBtn').onclick = () => {
+    if (busy) return;
+    const b = boxes[cur];
+    if (b.revealed) { b.revealed = false; tween(0.5, (k) => A.setReveal(1 - k)); $('boxMsg').textContent = ''; return; }
+    const done = Object.keys(b.obs).length;
+    if (done < 2) { KIT.toast('🔎 ลองทำการทดลองกับกล่องอย่างน้อย 2 วิธีก่อน (ยก เขย่า พลิก เอียง)'); return; }
+    if (hyp < 0) { KIT.toast('🧠 เลือกสมมติฐานก่อนว่าข้างในน่าจะเป็นอะไร'); return; }
+    b.revealed = true; b.tries++;
+    Sound.whoosh(0.6); Sound.sparkle(0.2, 0.08);
+    tween(0.8, (k) => A.setReveal(smooth(k)), () => {
+      const right = order[cur] === hyp;
+      if (right) { b.solved = true; Sound.fanfare(); confetti(); ringPulse(g, 0x4ade80, new THREE.Vector3(0, 0.2, 0), 0.3); }
+      else Sound.buzz();
+      $('boxMsg').innerHTML = right ? `<span class="good">🎉 ถูกต้อง! ข้างในคือ ${OBJS[order[cur]].n}</span> ข้อมูลจากการสังเกตช่วยให้ลงข้อสรุปได้ถูก`
+        : `<span class="bad">ยังไม่ใช่</span> ข้างในคือ <b>${OBJS[order[cur]].n}</b> ลองเทียบผลการสังเกตว่าข้อมูลไหนทำให้เข้าใจต่างไป (นักวิทยาศาสตร์ก็ต้องปรับสมมติฐานเมื่อมีหลักฐานใหม่)`;
+      paintChips();
+    });
+  };
+  $('cmpBtn').onclick = () => { cmpOn = !cmpOn; $('cmpBox').style.display = cmpOn ? 'block' : 'none'; $('cmpBtn').classList.toggle('on', cmpOn); if (!cmpOn) { B.pivot.visible = false; } layout(); paintMeters(); };
+  $('shuffleBtn').onclick = () => { if (busy) return; order = shuffle(order); boxes.forEach((b) => { b.obs = {}; b.cmp = {}; b.solved = false; b.revealed = false; }); lastA = lastB = null; selectBox(0); KIT.toast('🔀 สุ่มของในกล่องทั้ง 6 ใบใหม่แล้ว'); };
+  selectBox(0);
+  let t = 0;
+  return {
+    onShow() {},
+    update(dt) {
+      t += dt;
+      baseA += (baseAT - baseA) * Math.min(1, dt * 6); sc += (scT - sc) * Math.min(1, dt * 6); top.scale.setScalar(sc);
+      A.step(dt); if (B.pivot.visible) B.step(dt);
+      A.pivot.position.x += baseA / sc; B.pivot.position.x += 0.2 / sc;
+    },
+    explain() {
+      return '<div class="why"><b>ยก</b> → เทียบน้ำหนักกับกล่องเปล่า: วัตถุหนักหรือเบา</div>' +
+        '<div class="why"><b>เขย่า</b> → ฟังเสียงกระทบ: ของแข็งเสียงใส/แหลม ของนุ่มเสียงทุ้มหรือแทบไม่ได้ยิน</div>' +
+        '<div class="why"><b>พลิก</b> → รู้สึกแรงกระแทกเมื่อวัตถุตกไปอีกด้าน: หนักกระแทกแรง เบากระแทกเบา</div>' +
+        '<div class="why"><b>เอียง</b> → ฟังว่า <b>กลิ้ง</b>ยาว ๆ (ทรงกลม) <b>ไถล</b>เป็นช่วง ๆ หรือ<b>ไม่เคลื่อน</b> (มีแรงเสียดทานมาก)</div>' +
+        '<div class="why">นำข้อมูลหลายอย่างมารวมกันก่อนตั้งสมมติฐาน แล้วใช้ <b>🔁 กล่องเทียบ</b> ตรวจสอบโดยไม่ต้องเปิดกล่อง</div>';
+    },
+  };
+}
+
+// =====================================================================
+// AR 3 · ไขปริศนา: กล่องปริศนา ↔ กระบวนการทางวิทยาศาสตร์ (ขั้นอธิบายและลงข้อสรุป)
+// =====================================================================
+const SKILLS = ['การสังเกต', 'การจำแนกประเภท', 'การตั้งสมมติฐาน', 'การตีความหมายข้อมูลและลงข้อสรุป', 'การสร้างแบบจำลอง'];
+const SKILL_SHORT = ['สังเกต', 'จำแนก', 'สมมติฐาน', 'ตีความ·สรุป', 'แบบจำลอง'];
+const METHOD_SHORT = ['ปัญหา', 'สมมติฐาน', 'ตรวจสอบ', 'วิเคราะห์', 'สรุปผล'];
+const SK_CARDS = [
+  { t: 'ยก เขย่า พลิก และเอียงกล่อง แล้วฟังเสียงและรู้สึกน้ำหนักของกล่อง', a: 0 },
+  { t: 'แบ่งวัตถุเป็นกลุ่ม เช่น พวกที่กลิ้งได้กับพวกที่ไถล หรือพวกที่หนักกับพวกที่เบา', a: 1 },
+  { t: 'คาดคะเนว่า “ข้างในน่าจะเป็นลูกแก้ว เพราะเอียงกล่องแล้วได้ยินเสียงกลิ้งยาว”', a: 2 },
+  { t: 'นำผลการสังเกตทั้งหมดมาพิจารณา แล้วสรุปว่าวัตถุในกล่องคืออะไร', a: 3 },
+  { t: 'วาดภาพหรือทำกล่องจำลองที่ใส่วัตถุที่คิดไว้ เพื่ออธิบายและเทียบกับกล่องปริศนา', a: 4 },
+];
+const ANALOGY = [
+  ['กล่องปริศนาที่เปิดดูข้างในไม่ได้', 'ธรรมชาติ ที่นักวิทยาศาสตร์ไม่สามารถรู้ได้โดยตรงว่าทำงานจริง ๆ อย่างไร'],
+  ['วัตถุที่อยู่ในกล่องปริศนา', 'ความรู้และคำอธิบายปรากฏการณ์ในธรรมชาติที่นักวิทยาศาสตร์ต้องการค้นพบ'],
+  ['การยก เขย่า พลิก และเอียงกล่อง', 'วิธีการรวบรวมข้อมูล เช่น การสังเกต การวัด การทดลอง'],
+  ['การสรุปว่าวัตถุในกล่องคืออะไร', 'การตีความหมายข้อมูลและลงข้อสรุปเป็นความรู้ ทฤษฎี หลักการ หรือกฎ'],
+  ['การใส่วัตถุที่คิดไว้ในกล่องแบบเดียวกันแล้วเทียบผล', 'การทดลองเพื่อเทียบเคียงกับการทำงานของธรรมชาติ ให้ได้คำตอบที่ใกล้เคียงที่สุด'],
+];
+const METHOD = ['กำหนดปัญหา', 'ตั้งสมมติฐาน', 'ตรวจสอบสมมติฐาน', 'วิเคราะห์ข้อมูล', 'สรุปผล'];
+const METHOD_EX = ['วัตถุในกล่องคืออะไร?', 'น่าจะเป็นลูกแก้ว เพราะ…', 'ทดลองยก เขย่า พลิก เอียง หรือใช้กล่องเทียบ', 'เทียบเสียง น้ำหนัก การเคลื่อนที่', 'ลงข้อสรุปว่าวัตถุคืออะไร'];
+
+function buildAR3(root) {
+  const g = new THREE.Group(); root.add(g);
+  stagePad(g, 0.42, 0xf59e0b);
+  starfield(g, 110);
+  const COLS = [0x38bdf8, 0x4ade80, 0xfacc15, 0xf97316, 0xe879f9];
+  const steps = COLS.map((col, i) => {
+    const s = new THREE.Group(); s.position.set(-0.3 + i * 0.15, 0.05 + i * 0.065, 0.1 - i * 0.06); g.add(s);
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.06, 0.05 + i * 0.065, 24), mat(0x312e81, { roughness: 0.5 })); pillar.position.y = -(0.05 + i * 0.065) / 2 + 0.012; s.add(pillar);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.012, 24), new THREE.MeshPhongMaterial({ color: 0x475569, emissive: 0x000000 })); top.position.y = 0.018; s.add(top);
+    const gl = glow(col, 0.2, 0); gl.position.y = 0.04; s.add(gl);
+    const lbl = makeLabel('#e2e8f0', 0.36); lbl.position.y = 0.07; s.add(lbl);
+    return { s, top, gl, lbl, col, lit: false };
+  });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), new THREE.MeshPhongMaterial({ color: 0xa5b4fc, emissive: 0x1e1b4b, flatShading: true, transparent: true, opacity: 0.9 }));
+  crystal.position.set(0.32, 0.5, -0.2); g.add(crystal); const cg = glow(0xc4b5fd, 0.3, 0.2); crystal.add(cg);
+  const cl = makeLabel('#c4b5fd', 0.55); cl.position.set(0.32, 0.6, -0.2); g.add(cl);
+  const token = new THREE.Group(); const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.03, 4, 12), mat(0xffffff)); body.position.y = 0.03; token.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.016, 16, 12), mat(0xfcd34d)); head.position.y = 0.068; token.add(head);
+  const coat = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.03, 12), mat(0x60a5fa)); coat.position.y = 0.025; token.add(coat);
+  g.add(token);
+  const boxHold = new THREE.Group(); boxHold.position.set(0.2, 0.036, 0.2); boxHold.scale.setScalar(0.45); g.add(boxHold);
+  const box = makeMysteryBox(boxHold); box.setObj(OBJS[1]); box.tag.setText('กล่องปริศนา');
+  const boxBase = new THREE.Vector3(0.2, 0.07, 0.2);
+  const nature = mkEarth(0.05, false); nature.g.position.set(-0.26, 0.12, 0.22); g.add(nature.g);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 1, 6), basic(0x7dd3fc, { transparent: true, opacity: 0 })); g.add(beam); beam.userData.noFit = true;
+  {
+    const a = boxBase.clone().add(new THREE.Vector3(0, 0.04, 0)), b = nature.g.position;
+    beam.position.copy(a).add(b).multiplyScalar(0.5); beam.scale.y = a.distanceTo(b); beam.lookAt(b); beam.rotateX(Math.PI / 2);
+  }
+  let tab = 0, skOrder = shuffle([0, 1, 2, 3, 4]), skI = 0, smNext = 0, t = 0, beamT = 0;
+  function placeToken(i) {
+    const from = token.position.clone(), to = i < 0 ? new THREE.Vector3(0, 0.036, 0.2) : steps[i].s.position.clone().add(new THREE.Vector3(0, 0.024, 0));
+    tween(0.6, (k) => { token.position.lerpVectors(from, to, smooth(k)); token.position.y += Math.sin(Math.PI * k) * 0.06; });
+  }
+  function light(i, on, text) {
+    const s = steps[i]; s.lit = on; s.top.material.emissive.set(on ? s.col : 0x000000); s.top.material.color.set(on ? s.col : 0x475569);
+    s.gl.material.opacity = on ? 0.9 : 0; s.lbl.setText(text || '');
+    if (on) { tween(0.5, (k) => s.s.scale.setScalar(1 + 0.25 * Math.sin(Math.PI * k))); ringPulse(g, s.col, s.s.position.clone().add(new THREE.Vector3(0, 0.02, 0)), 0.12); }
+  }
+  function allLit() { return steps.every((s) => s.lit); }
+  function celebrate(msg) { cl.setText(msg); tween(1.2, (k) => { crystal.scale.setScalar(1 + 0.8 * Math.sin(Math.PI * k)); cg.material.opacity = 0.2 + 0.8 * Math.sin(Math.PI * k) + 0.4 * k; }); Sound.fanfare(); confetti(); }
+  function resetSteps(labels) { steps.forEach((s, i) => light(i, false, labels ? labels[i] : '')); cg.material.opacity = 0.2; cl.setText(''); placeToken(-1); }
+  // แท็บ 1: ทักษะกระบวนการ
+  function paintSk() {
+    if (skI >= SK_CARDS.length) { $('skCard').innerHTML = '🏆 ครบทั้ง 5 ทักษะ! กิจกรรมกล่องปริศนาใช้กระบวนการทางวิทยาศาสตร์ครบทุกขั้น'; $('skPick').innerHTML = '<button id="skAgain">เล่นอีกครั้ง</button>'; $('skAgain').onclick = () => { skOrder = shuffle([0, 1, 2, 3, 4]); skI = 0; $('skMsg').textContent = ''; resetSteps(); paintSk(); }; return; }
+    const c = SK_CARDS[skOrder[skI]];
+    $('skCard').innerHTML = `<span class="muted">การ์ด ${skI + 1}/5</span><br>${c.t}`;
+    $('skPick').innerHTML = shuffle(SKILLS.map((s, i) => i)).map((i) => `<button data-i="${i}">${SKILLS[i]}</button>`).join('');
+    $('skPick').querySelectorAll('button').forEach((b) => b.onclick = () => {
+      const i = +b.dataset.i;
+      if (i === c.a) {
+        b.classList.add('ok'); Sound.ding(); light(skI, true, SKILL_SHORT[i]); placeToken(skI);
+        $('skMsg').innerHTML = `<span class="good">ถูกต้อง!</span> “${c.t}” คือ <b>${SKILLS[i]}</b>`;
+        skI++; setTimeout(() => { paintSk(); if (skI === 5) celebrate('ได้มาซึ่งความรู้!'); }, 900);
+      } else { b.classList.add('no'); Sound.buzz(); $('skMsg').innerHTML = `<span class="bad">ยังไม่ใช่</span> ลองคิดว่าการกระทำนี้ <b>เก็บข้อมูล แบ่งกลุ่ม คาดคะเน สรุป</b> หรือ <b>สร้างสิ่งที่ใช้อธิบาย</b>`; }
+    });
+  }
+  // แท็บ 2: เปรียบเทียบ
+  $('anaList').innerHTML = ANALOGY.map(([a, b], i) => `<div class="ana" data-i="${i}">📦 <b>${a}</b><div class="to">🔬 เปรียบได้กับ ${b}</div></div>`).join('');
+  $('anaList').querySelectorAll('.ana').forEach((el) => el.onclick = () => {
+    el.classList.toggle('open');
+    if (el.classList.contains('open')) { Sound.pop(); beamT = 1.6; const i = +el.dataset.i; light(i, true, ['ธรรมชาติ', 'ความรู้', 'เก็บข้อมูล', 'ทฤษฎี/กฎ', 'ทดลอง'][i]); placeToken(i); if (allLit()) celebrate('กล่องปริศนา = การค้นหาความรู้'); }
+  });
+  // แท็บ 3: วิธีการทางวิทยาศาสตร์ 5 ขั้น
+  function paintSm() {
+    $('smPick').innerHTML = shuffle(METHOD.map((m, i) => i)).map((i) => `<button data-i="${i}" ${i < smNext ? 'disabled class="ok"' : ''}>${METHOD[i]}</button>`).join('');
+    $('smDone').innerHTML = METHOD.slice(0, smNext).map((m, i) => `<li class="done"><b>${m}</b> <span class="muted">· ${METHOD_EX[i]}</span></li>`).join('');
+    $('smPick').querySelectorAll('button:not([disabled])').forEach((b) => b.onclick = () => {
+      const i = +b.dataset.i;
+      if (i === smNext) { Sound.ding(); light(i, true, `${i + 1} ${METHOD_SHORT[i]}`); placeToken(i); smNext++; $('smMsg').innerHTML = ''; paintSm(); if (smNext === 5) { celebrate('สรุปผลได้!'); $('smMsg').innerHTML = '<span class="good">🏆 เรียงครบ 5 ขั้นของวิธีการทางวิทยาศาสตร์</span> <button class="btn" id="smAgain" style="flex:none">เล่นอีกครั้ง</button>'; $('smAgain').onclick = () => { smNext = 0; resetSteps(); paintSm(); $('smMsg').textContent = ''; }; } }
+      else { Sound.buzz(); b.classList.add('no'); setTimeout(() => b.classList.remove('no'), 600); $('smMsg').innerHTML = `<span class="bad">ยังไม่ใช่ขั้นที่ ${smNext + 1}</span> คิดว่าก่อนจะ “${METHOD[i]}” ต้องทำอะไรก่อน`; }
+    });
+  }
+  function setTab(i) {
+    tab = i; ['s3a', 's3b', 's3c'].forEach((id, k) => $(id).style.display = k === i ? 'block' : 'none');
+    $('s3Tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.t === i));
+    if (i === 0) { resetSteps(); for (let k = 0; k < skI; k++) light(k, true, SKILL_SHORT[SK_CARDS[skOrder[k]].a]); if (skI) placeToken(skI - 1); }
+    if (i === 1) { resetSteps(); $('anaList').querySelectorAll('.ana').forEach((el) => el.classList.remove('open')); }
+    box.tag.setText(i === 1 ? 'กล่องปริศนา' : '');
+    if (i === 2) { resetSteps(METHOD.map((m, k) => `${k + 1} ?`)); for (let k = 0; k < smNext; k++) light(k, true, `${k + 1} ${METHOD_SHORT[k]}`); if (smNext) placeToken(smNext - 1); paintSm(); }
+    beam.material.opacity = 0; nature.g.visible = i === 1; box.pivot.visible = i !== 2;
+  }
+  $('s3Tabs').querySelectorAll('button').forEach((b) => b.onclick = () => setTab(+b.dataset.t));
+  paintSk(); setTab(0); token.position.set(0, 0.036, 0.2);
+  return {
+    onShow() {},
+    update(dt) {
+      t += dt; crystal.rotation.y += dt * 0.8; crystal.position.y = 0.5 + 0.01 * Math.sin(t * 2);
+      box.step(dt);
+      nature.update(t);
+      beamT = Math.max(0, beamT - dt); beam.material.opacity = Math.min(0.8, beamT);
+      steps.forEach((s, i) => { if (s.lit) s.gl.material.opacity = 0.7 + 0.3 * Math.sin(t * 3 + i); });
+      head.position.y = 0.068 + 0.004 * Math.sin(t * 5);
+    },
+    explain() {
+      return '<div class="why"><b>การสังเกต</b> = ใช้ประสาทสัมผัสเก็บข้อมูล (ฟัง รู้สึกน้ำหนัก)</div><div class="why"><b>การจำแนกประเภท</b> = แบ่งกลุ่มตามลักษณะที่เหมือน/ต่าง</div>' +
+        '<div class="why"><b>การตั้งสมมติฐาน</b> = คาดคะเนคำตอบล่วงหน้าโดยมีเหตุผล</div><div class="why"><b>การตีความหมายข้อมูลและลงข้อสรุป</b> = นำข้อมูลมาอธิบายและสรุป</div>' +
+        '<div class="why"><b>การสร้างแบบจำลอง</b> = สร้างภาพ วัตถุจำลอง หรือแนวคิด เพื่ออธิบายสิ่งที่มองไม่เห็นโดยตรง</div>';
+    },
+  };
+}
+
+// =====================================================================
+// AR 4 · ยุคฟิสิกส์ (ใบงานที่ 1.1 ข้อ 5) + ฟิสิกส์ ⇄ เทคโนโลยี
+// =====================================================================
+const TOPICS = [
+  ['แรงและการเคลื่อนที่', 0, 'กลศาสตร์ของนิวตัน (ศตวรรษที่ 17)'], ['พลังงานจลน์', 0, 'กลศาสตร์และพลังงานแบบดั้งเดิม'],
+  ['นิวเคลียสของอะตอม', 1, 'ค้นพบนิวเคลียสเมื่อ ค.ศ. 1911'], ['อนุภาคย่อยของอะตอม', 1, 'ฟิสิกส์อนุภาค ศตวรรษที่ 20'],
+  ['ความร้อน', 0, 'อุณหพลศาสตร์ ศตวรรษที่ 19'], ['คลื่นแม่เหล็กไฟฟ้า', 0, 'ทฤษฎีของแมกซ์เวลล์ ค.ศ. 1865'],
+  ['สเปกตรัมของอะตอม', 1, 'อธิบายได้ด้วยแบบจำลองอะตอมของบอร์ ค.ศ. 1913'], ['การสั่นและคลื่นเสียง', 0, 'กลศาสตร์และคลื่นแบบดั้งเดิม'],
+  ['พฤติกรรมของแสง', 0, 'การสะท้อน การหักเห การแทรกสอดของแสง'], ['สถานะของแข็ง', 1, 'ฟิสิกส์ของแข็งอาศัยกลศาสตร์ควอนตัม'],
+  ['โครงสร้างและพฤติกรรมของอะตอม', 1, 'ฟิสิกส์อะตอมและควอนตัม'], ['จักรวาลวิทยา', 1, 'จักรวาลวิทยาสมัยใหม่อาศัยทฤษฎีสัมพัทธภาพทั่วไป'],
+  ['ไฟฟ้าและแม่เหล็ก', 0, 'ฟาราเดย์และแมกซ์เวลล์ ศตวรรษที่ 19'], ['ปรากฏการณ์โฟโตอิเล็กทริก', 1, 'ไอน์สไตน์อธิบายไว้ ค.ศ. 1905'],
+  ['ทฤษฎีสัมพัทธภาพ', 1, 'ไอน์สไตน์ ค.ศ. 1905'], ['ทฤษฎีของนิวตัน', 0, 'ค.ศ. 1687'],
+];
+const TECH = [
+  { s: 'ไฟฟ้าและแม่เหล็ก → เครื่องกำเนิดไฟฟ้า', make: mkCoil, dir: 'ฟิสิกส์ → เทคโนโลยี', h: 'การค้นพบของ<b>ฟาราเดย์</b> (แม่เหล็กเคลื่อนที่ผ่านขดลวดเกิดกระแสไฟฟ้า) นำไปสร้าง<b>เครื่องกำเนิดไฟฟ้า</b>ในโรงไฟฟ้า และ<b>มอเตอร์</b>ในพัดลม รถไฟฟ้า' },
+  { s: 'คลื่นแม่เหล็กไฟฟ้า → การสื่อสารไร้สาย', make: mkRadio, dir: 'ฟิสิกส์ → เทคโนโลยี', h: 'ทฤษฎีคลื่นแม่เหล็กไฟฟ้าของ<b>แมกซ์เวลล์</b> นำไปสู่<b>วิทยุ โทรทัศน์ โทรศัพท์มือถือ และ Wi‑Fi</b>' },
+  { s: 'โฟโตอิเล็กทริก → เซลล์สุริยะ', make: mkSolar, dir: 'ฟิสิกส์ → เทคโนโลยี', h: 'ความรู้ว่า<b>แสงเป็นก้อนพลังงาน</b>ที่ให้พลังงานแก่อิเล็กตรอนได้ เป็นพื้นฐานของ<b>เซลล์สุริยะ</b>และ<b>เซนเซอร์รับภาพในกล้องดิจิทัล</b>' },
+  { s: 'ฟิสิกส์ของแข็ง → ชิปคอมพิวเตอร์', make: mkChip, dir: 'ฟิสิกส์ → เทคโนโลยี', h: 'ความรู้เรื่องสารกึ่งตัวนำทำให้เกิด<b>ทรานซิสเตอร์</b> (ค.ศ. 1947) ปัจจุบันชิปในสมาร์ทโฟนมีทรานซิสเตอร์หลายพันล้านตัว' },
+  { s: 'ทฤษฎีสัมพัทธภาพ → GPS', make: mkGPS,
+    dir: 'ฟิสิกส์ → เทคโนโลยี', h: 'นาฬิกาบนดาวเทียม <b>GPS</b> เดินไม่เท่านาฬิกาบนโลกตาม<b>ทฤษฎีสัมพัทธภาพ</b> ระบบจึงต้องปรับแก้เวลา จึงบอกตำแหน่งได้แม่นยำ' },
+  { s: 'กล้องโทรทรรศน์ → ความรู้ใหม่ทางดาราศาสตร์', make: mkTelescope, dir: 'เทคโนโลยี → ความรู้ใหม่', h: '<b>กาลิเลโอ</b>ใช้กล้องโทรทรรศน์ (เทคโนโลยี) ค้นพบ<b>ดวงจันทร์ 4 ดวงของดาวพฤหัสบดี</b> เมื่อ ค.ศ. 1610 แสดงว่า<b>เทคโนโลยีช่วยค้นหาความรู้ใหม่</b>ทางวิทยาศาสตร์' },
+];
+function buildAR4(root) {
+  const g = new THREE.Group(); root.add(g);
+  stagePad(g, 0.42, 0x22d3ee);
+  starfield(g, 120);
+  function portal(color, x, text) {
+    const p = new THREE.Group(); p.position.set(x, 0.2, -0.05); g.add(p);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.012, 10, 64), basic(color)); p.add(ring);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.004, 6, 64, Math.PI * 1.5), basic(0xffffff, { transparent: true, opacity: 0.7 })); p.add(ring2);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.1, 48), basic(color, { transparent: true, opacity: 0.25, depthWrite: false })); p.add(disc);
+    const gl = glow(color, 0.4, 0.35); p.add(gl);
+    const lbl = makeLabel(color === 0xf59e0b ? '#fbbf24' : '#22d3ee', 0.4); lbl.position.y = -0.15; p.add(lbl); lbl.setText(text);
+    const cnt = makeLabel('#ffffff', 0.2); cnt.position.y = 0.14; p.add(cnt);
+    return { p, ring, ring2, disc, gl, cnt, n: 0 };
+  }
+  const P = [portal(0xf59e0b, -0.25, '⏳ ยุคเก่า'), portal(0x22d3ee, 0.25, '🚀 ยุคใหม่')];
+  const orb = new THREE.Group(); g.add(orb);
+  const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.035, 1), new THREE.MeshPhongMaterial({ color: 0xe9d5ff, emissive: 0x6d28d9, flatShading: true })); orb.add(core);
+  const shellW = new THREE.Mesh(new THREE.IcosahedronGeometry(0.05, 1), basic(0xc4b5fd, { wireframe: true, transparent: true, opacity: 0.6 })); orb.add(shellW);
+  orb.add(glow(0xa78bfa, 0.22, 0.8));
+  const ol = makeLabel('#ffffff', 0.6); ol.position.y = 0.1; orb.add(ol);
+  const home = new THREE.Vector3(0, 0.25, 0.1); orb.position.copy(home);
+  const techStage = new THREE.Group(); techStage.position.set(0, 0.036, 0.02); g.add(techStage);
+  const techModels = TECH.map(() => null);
+  let tab = 0, deck = shuffle(TOPICS.map((x, i) => i)), di = 0, score = 0, flying = false, t = 0, techCur = -1;
+  const results = [];
+  function paintTopic() {
+    if (di >= deck.length) {
+      $('topic').innerHTML = `🏁 ครบ 16 เรื่อง · ถูก ${score}/16`; ol.setText(`ถูก ${score}/16`);
+      $('toOld').disabled = $('toNew').disabled = true;
+      $('topMsg').innerHTML = (score >= 13 ? '<span class="good">ยอดเยี่ยม! </span>' : '') + '<button class="btn" id="topAgain">เล่นอีกครั้ง</button>';
+      $('topAgain').onclick = () => { deck = shuffle(TOPICS.map((x, i) => i)); di = 0; score = 0; results.length = 0; P.forEach((p) => { p.n = 0; p.cnt.setText(''); }); $('toOld').disabled = $('toNew').disabled = false; $('topMsg').textContent = ''; paintTopic(); paintTable(); };
+      if (score >= 13) { Sound.fanfare(); confetti(); }
+      return;
+    }
+    const T = TOPICS[deck[di]];
+    $('topic').innerHTML = `<span class="muted" style="font-size:14px">เรื่องที่ ${di + 1}/16</span><br>${T[0]}`;
+    ol.setText(T[0]); orb.position.copy(home); orb.scale.setScalar(1); orb.visible = true;
+  }
+  function paintTable() {
+    const old = results.filter((r) => TOPICS[r.i][1] === 0), nw = results.filter((r) => TOPICS[r.i][1] === 1);
+    const n = Math.max(old.length, nw.length);
+    $('topTable').innerHTML = n ? `<tr><th>⏳ ยุคเก่า</th><th>🚀 ยุคใหม่</th></tr>` + Array.from({ length: n }, (_, k) => `<tr><td>${old[k] ? (old[k].ok ? '✅ ' : '✏️ ') + TOPICS[old[k].i][0] : ''}</td><td>${nw[k] ? (nw[k].ok ? '✅ ' : '✏️ ') + TOPICS[nw[k].i][0] : ''}</td></tr>`).join('') : '';
+  }
+  function send(choice) {
+    if (flying || di >= deck.length) return;
+    const i = deck[di], T = TOPICS[i], ok = T[1] === choice; flying = true;
+    const go = (side, done) => { const from = orb.position.clone(), to = P[side].p.position.clone(); tween(0.7, (k) => { orb.position.lerpVectors(from, to, smooth(k)); orb.position.y += Math.sin(Math.PI * k) * 0.1; orb.scale.setScalar(1 - 0.85 * k); }, done); };
+    if (ok) {
+      Sound.whoosh(0.5);
+      go(choice, () => { score++; P[choice].n++; P[choice].cnt.setText(String(P[choice].n)); Sound.ding(); ringPulse(g, choice ? 0x22d3ee : 0xf59e0b, P[choice].p.position, 0.25); tween(0.5, (k) => P[choice].gl.scale.setScalar(0.4 + 0.4 * Math.sin(Math.PI * k))); next(true); });
+      $('topMsg').innerHTML = `<span class="good">ถูกต้อง!</span> ${T[0]} · ${T[2]}`;
+    } else {
+      Sound.buzz();
+      tween(0.5, (k) => { orb.position.x = home.x + Math.sin(k * Math.PI * 6) * 0.03 * (1 - k); }, () => go(T[1], () => { P[T[1]].n++; P[T[1]].cnt.setText(String(P[T[1]].n)); next(false); }));
+      $('topMsg').innerHTML = `<span class="bad">ยังไม่ใช่</span> <b>${T[0]}</b> อยู่ใน<b>${T[1] ? 'ยุคใหม่' : 'ยุคเก่า'}</b> เพราะ ${T[2]}`;
+    }
+    function next(okk) { results.push({ i, ok: okk }); di++; flying = false; paintTable(); setTimeout(paintTopic, 250); }
+  }
+  $('toOld').onclick = () => send(0); $('toNew').onclick = () => send(1);
+  // แท็บเทคโนโลยี
+  $('techChips').innerHTML = TECH.map((x, i) => `<button data-i="${i}">${x.s}</button>`).join('');
+  function showTech(i) {
+    if (techCur >= 0 && techModels[techCur]) techModels[techCur].g.visible = false;
+    techCur = i; if (!techModels[i]) { techModels[i] = TECH[i].make(); techStage.add(techModels[i].g); }
+    const m = techModels[i]; m.g.visible = true; tween(0.6, (k) => m.g.scale.setScalar(Math.max(0.01, backOut(k)) * 1.2));
+    $('techChips').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.i === i));
+    $('techCard').innerHTML = `<span class="yr">${TECH[i].dir}</span><h4>${TECH[i].s}</h4><div class="idea">${TECH[i].h}</div>`;
+    Sound.sparkle(0, 0.06);
+  }
+  $('techChips').querySelectorAll('button').forEach((b) => b.onclick = () => showTech(+b.dataset.i));
+  function setTab(i) {
+    tab = i; $('s4a').style.display = i ? 'none' : 'block'; $('s4b').style.display = i ? 'block' : 'none';
+    $('s4Tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.t === i));
+    P.forEach((p) => p.p.visible = !i); orb.visible = !i && di < deck.length; techStage.visible = !!i;
+    if (i && techCur < 0) showTech(0);
+  }
+  $('s4Tabs').querySelectorAll('button').forEach((b) => b.onclick = () => setTab(+b.dataset.t));
+  paintTopic(); setTab(0);
+  return {
+    onShow() {},
+    update(dt) {
+      t += dt;
+      P.forEach((p, k) => { p.ring2.rotation.z += dt * (k ? -1.5 : 1.5); p.disc.material.opacity = 0.2 + 0.1 * Math.sin(t * 2 + k); });
+      core.rotation.y += dt; shellW.rotation.x -= dt * 0.6; shellW.rotation.y += dt * 0.4;
+      if (!flying && orb.visible) orb.position.y = home.y + 0.012 * Math.sin(t * 2.2);
+      if (techCur >= 0 && techModels[techCur] && techStage.visible) techModels[techCur].update(t, dt);
+    },
+    explain() {
+      return '<div class="why"><b>ฟิสิกส์ยุคเก่า (classical physics)</b> = ความรู้ที่พัฒนาก่อนราว ค.ศ. 1900 เช่น กลศาสตร์ของนิวตัน ความร้อน เสียง แสง ไฟฟ้าและแม่เหล็ก</div>' +
+        '<div class="why"><b>ฟิสิกส์ยุคใหม่ (modern physics)</b> = ความรู้ตั้งแต่ราว ค.ศ. 1900 เช่น ทฤษฎีสัมพัทธภาพ ทฤษฎีควอนตัม อะตอม นิวเคลียส อนุภาค</div>' +
+        '<div class="why">เคล็ดลับ: ถ้าเกี่ยวกับ <b>อะตอม อนุภาคเล็กมาก ๆ ความเร็วใกล้แสง หรือจักรวาลทั้งหมด</b> มักเป็นยุคใหม่</div>';
+    },
+  };
+}
+
+// =====================================================================
+// AR 5 · ด่านทดสอบหีบสมบัติ (ขั้นประเมินผล)
+// =====================================================================
+const QUIZ = [
+  { q: 'ฟิสิกส์เป็นวิทยาศาสตร์ที่ศึกษาเกี่ยวกับสิ่งใด', c: ['สสาร พลังงาน อันตรกิริยาระหว่างสสารกับพลังงาน และแรงพื้นฐานในธรรมชาติ', 'สิ่งมีชีวิตและการดำรงชีวิตของสิ่งมีชีวิต', 'การอยู่ร่วมกันของมนุษย์ในสังคม', 'ส่วนประกอบและการเปลี่ยนแปลงของสารเคมีเท่านั้น'], e: 'ตามสาระสำคัญของแผน ฟิสิกส์ศึกษาสสาร พลังงาน อันตรกิริยาระหว่างสสารกับพลังงาน และแรงพื้นฐานในธรรมชาติ' },
+  { q: 'ความรู้ทางฟิสิกส์ได้มาด้วยวิธีใด', c: ['การสังเกต การทดลอง เก็บรวบรวมข้อมูลมาวิเคราะห์ หรือสร้างแบบจำลองทางความคิด', 'การคาดเดาโดยไม่ต้องมีหลักฐาน', 'การจดจำจากผู้มีชื่อเสียงเพียงอย่างเดียว', 'การเลือกคำตอบที่คนส่วนใหญ่เชื่อ'], e: 'ความรู้ได้จากการสังเกต การทดลอง วิเคราะห์ข้อมูล หรือสร้างแบบจำลอง แล้วสรุปเป็นทฤษฎี หลักการ หรือกฎ' },
+  { q: 'ฟิสิกส์จัดอยู่ในวิทยาศาสตร์ธรรมชาติแขนงใด', c: ['วิทยาศาสตร์กายภาพ', 'วิทยาศาสตร์ชีวภาพ', 'วิทยาศาสตร์สังคม', 'วิทยาศาสตร์ประยุกต์ทางการแพทย์'], e: 'วิทยาศาสตร์กายภาพศึกษาสิ่งไม่มีชีวิต เช่น เคมี ฟิสิกส์ ดาราศาสตร์' },
+  { q: 'ข้อใดเรียงขั้นตอนของวิธีการทางวิทยาศาสตร์ได้ถูกต้อง', c: ['กำหนดปัญหา → ตั้งสมมติฐาน → ตรวจสอบสมมติฐาน → วิเคราะห์ข้อมูล → สรุปผล', 'ตั้งสมมติฐาน → กำหนดปัญหา → สรุปผล → ตรวจสอบสมมติฐาน → วิเคราะห์ข้อมูล', 'สรุปผล → กำหนดปัญหา → ตั้งสมมติฐาน → วิเคราะห์ข้อมูล → ตรวจสอบสมมติฐาน', 'กำหนดปัญหา → สรุปผล → ตั้งสมมติฐาน → ตรวจสอบสมมติฐาน → วิเคราะห์ข้อมูล'], e: 'วิธีการทางวิทยาศาสตร์มี 5 ขั้นตามลำดับนี้' },
+  { q: 'ในกิจกรรมกล่องปริศนา การเขย่ากล่องแล้วฟังเสียงตรงกับทักษะใด', c: ['การสังเกต', 'การสร้างแบบจำลอง', 'การลงข้อสรุป', 'การจำแนกประเภท'], e: 'การใช้ประสาทสัมผัส (ฟังเสียง) เก็บข้อมูลคือการสังเกต' },
+  { q: 'วัตถุที่อยู่ในกล่องปริศนาเปรียบได้กับสิ่งใด', c: ['ความรู้และคำอธิบายปรากฏการณ์ในธรรมชาติที่นักวิทยาศาสตร์ต้องการค้นพบ', 'อุปกรณ์ในห้องทดลอง', 'ตัวนักวิทยาศาสตร์', 'หนังสือเรียนฟิสิกส์'], e: 'ตามข้อสรุปในแผน วัตถุในกล่องเปรียบได้กับความรู้และคำอธิบายปรากฏการณ์ในธรรมชาติ' },
+  { q: 'การใส่วัตถุที่คิดว่าเป็นคำตอบลงในกล่องแบบเดียวกัน แล้วเทียบผลกับกล่องปริศนา เปรียบได้กับข้อใด', c: ['การทดลองเพื่อเทียบเคียงกับการทำงานของธรรมชาติ', 'การเปิดกล่องดูคำตอบ', 'การเดาคำตอบ', 'การจดบันทึกเท่านั้น'], e: 'นักวิทยาศาสตร์ไม่รู้การทำงานจริงของธรรมชาติ แต่ทดลองเพื่อให้ได้คำตอบที่ใกล้เคียงที่สุด' },
+  { q: 'เรื่องใดอยู่ในฟิสิกส์ยุคใหม่', c: ['ปรากฏการณ์โฟโตอิเล็กทริก', 'ความร้อน', 'การสั่นและคลื่นเสียง', 'แรงและการเคลื่อนที่'], e: 'ไอน์สไตน์อธิบายปรากฏการณ์โฟโตอิเล็กทริกเมื่อ ค.ศ. 1905 จัดเป็นฟิสิกส์ยุคใหม่' },
+  { q: 'ข้อใดแสดงว่าเทคโนโลยีช่วยให้ค้นพบความรู้ใหม่ทางวิทยาศาสตร์', c: ['กาลิเลโอใช้กล้องโทรทรรศน์ค้นพบดวงจันทร์ของดาวพฤหัสบดี', 'นักเรียนท่องสูตรฟิสิกส์ได้', 'คนใช้โทรศัพท์มือถือคุยกัน', 'โรงงานผลิตพัดลมได้มากขึ้น'], e: 'กล้องโทรทรรศน์เป็นเทคโนโลยีที่ทำให้มองเห็นสิ่งที่ตาเปล่ามองไม่เห็น จึงค้นพบความรู้ใหม่' },
+  { q: 'เทคโนโลยีหมายถึงข้อใด', c: ['การนำความรู้ทางวิทยาศาสตร์และศาสตร์อื่น ๆ มาประยุกต์เพื่อสนองความต้องการของมนุษย์', 'ความรู้ที่ได้จากการสังเกตธรรมชาติเท่านั้น', 'เครื่องจักรที่ใช้ไฟฟ้าทุกชนิด', 'การทดลองในห้องปฏิบัติการ'], e: 'เทคโนโลยีคือการนำความรู้วิทยาศาสตร์และศาสตร์อื่นมาผสมผสาน ประยุกต์ใช้ เพื่อสนองความต้องการของมนุษย์' },
+];
+function buildAR5(root) {
+  const g = new THREE.Group(); root.add(g);
+  stagePad(g, 0.42, 0xfacc15);
+  starfield(g, 130);
+  const chest = new THREE.Group(); chest.position.set(0, 0.036, 0.02); g.add(chest);
+  const wood = mat(0x92400e, { roughness: 0.6 }), gold = mat(0xfacc15, { roughness: 0.2 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.14), wood); base.position.y = 0.05; chest.add(base);
+  for (const x of [-0.08, 0.08]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.102, 0.142), gold); b.position.set(x, 0.05, 0); chest.add(b); }
+  const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.1, -0.07); chest.add(lidPivot);
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.22, 24, 1, false, 0, Math.PI), wood); lid.rotation.z = Math.PI / 2; lid.position.z = 0.07; lid.scale.set(1, 1, 0.6); lidPivot.add(lid);
+  const lock = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.01), gold); lock.position.set(0, 0.08, 0.072); chest.add(lock);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, 0.5, 24, 1, true), basic(0xfde68a, { transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); beam.position.y = 0.36; chest.add(beam); beam.userData.noFit = true;
+  const inner = glow(0xfde047, 0.3, 0); inner.position.y = 0.1; chest.add(inner);
+  const starShape = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.011 : 0.025, a = Math.PI / 2 + i * Math.PI / 5; i ? starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r) : starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+  const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.008, bevelEnabled: false });
+  const starsQ = QUIZ.map((q, i) => { const s = new THREE.Mesh(starGeo, new THREE.MeshPhongMaterial({ color: 0x64748b, emissive: 0x000000 })); s.userData.a = i / QUIZ.length * Math.PI * 2; s.userData.state = 0; g.add(s); const gl = glow(0xfde047, 0.08, 0); s.add(gl); s.userData.gl = gl; return s; });
+  const msg = makeLabel('#fde68a', 0.7); msg.position.set(0, 0.5, 0); g.add(msg);
+  let order = [], qi = 0, score = 0, answered = false, t = 0, open = 0;
+  function startQuiz() {
+    order = shuffle(QUIZ.map((x, i) => i)); qi = 0; score = 0; open = 0; msg.setText('');
+    starsQ.forEach((s) => { s.userData.state = 0; s.material.color.set(0x64748b); s.material.emissive.set(0x000000); s.userData.gl.material.opacity = 0; s.visible = true; });
+    lidPivot.rotation.x = 0; beam.material.opacity = 0; inner.material.opacity = 0; paint();
+  }
+  function paint() {
+    const box = $('quizBox');
+    if (qi >= order.length) {
+      const rank = score >= 9 ? '🏆 นักวิทยาศาสตร์ตัวจริง' : score >= 7 ? '🔬 นักสำรวจฟิสิกส์' : score >= 5 ? '📘 นักเรียนรู้' : '🌱 ฟิสิกส์มือใหม่';
+      box.innerHTML = `<div class="score">${score}/10</div><div class="stars">${'⭐'.repeat(score)}${'☆'.repeat(10 - score)}</div><div class="rank">${rank}</div><div class="msg muted" style="text-align:center">${score >= 6 ? 'ผ่านเกณฑ์ร้อยละ 60 🎉' : 'ยังไม่ถึงร้อยละ 60 ทบทวน AR 1–4 แล้วลองใหม่นะ'}</div><button class="btn go" id="qAgain" style="width:100%">เล่นอีกครั้ง</button>`;
+      $('qAgain').onclick = startQuiz;
+      msg.setText(`${score}/10 · ${rank.replace(/^\S+\s/, '')}`);
+      tween(1.2, (k) => { lidPivot.rotation.x = -1.9 * backOut(k); beam.material.opacity = 0.55 * k * (score / 10); inner.material.opacity = k * Math.max(0.2, score / 10); });
+      if (score >= 6) { Sound.fanfare(); confetti(); } else Sound.buzz();
+      return;
+    }
+    const Q = QUIZ[order[qi]], ch = shuffle(Q.c.map((c, i) => i));
+    answered = false;
+    box.innerHTML = `<div class="muted">ข้อ ${qi + 1}/10 · ได้ ${score} ดาว</div><div class="q">${Q.q}</div>` + ch.map((i) => `<button class="choice" data-i="${i}">${Q.c[i]}</button>`).join('') + '<div class="msg" id="qFeed"></div>';
+    box.querySelectorAll('.choice').forEach((b) => b.onclick = () => {
+      if (answered) return; answered = true;
+      const i = +b.dataset.i, ok = i === 0, s = starsQ[qi];
+      box.querySelectorAll('.choice').forEach((x) => { if (+x.dataset.i === 0) x.classList.add('right'); });
+      if (!ok) b.classList.add('wrong');
+      $('qFeed').innerHTML = (ok ? '<span class="good">ถูกต้อง! ⭐</span> ' : '<span class="bad">ยังไม่ถูก</span> ') + Q.e + ` <button class="btn" id="qNext" style="margin-top:8px;width:100%">${qi === 9 ? 'ดูผล' : 'ข้อต่อไป ▶'}</button>`;
+      $('qNext').onclick = () => { qi++; paint(); };
+      if (ok) {
+        score++; s.userData.state = 1; s.material.color.set(0xfacc15); s.material.emissive.set(0x854d0e); s.userData.gl.material.opacity = 1; Sound.ding();
+        const from = s.position.clone(); tween(0.8, (k) => { s.position.lerpVectors(from, new THREE.Vector3(0, 0.12, 0.02), smooth(k)); s.scale.setScalar(1 - 0.6 * k); }, () => { s.visible = false; inner.material.opacity = Math.min(1, inner.material.opacity + 0.12); ringPulse(g, 0xfacc15, new THREE.Vector3(0, 0.14, 0.02), 0.18); });
+      } else { s.userData.state = 2; s.material.color.set(0x334155); Sound.buzz(); }
+    });
+  }
+  startQuiz();
+  return {
+    onShow() {},
+    update(dt) {
+      t += dt;
+      starsQ.forEach((s, i) => { if (s.userData.state === 1) return; const a = s.userData.a + t * 0.35; s.position.set(Math.cos(a) * 0.3, 0.3 + 0.03 * Math.sin(t * 2 + i), Math.sin(a) * 0.3 * 0.6); s.rotation.y = t * 2 + i; });
+      if (inner.material.opacity > 0) inner.scale.setScalar(0.3 + 0.05 * Math.sin(t * 4));
+      lock.rotation.z = 0.05 * Math.sin(t * 3);
+    },
+  };
+}
+
+// ===== เปลี่ยนสื่อ AR 1–5 =====
+let current = 0;
+const sceneEls = ['s1', 's2', 's3', 's4', 's5'].map($);
+const scenes = [], roots = [];
+const IDLE_TEXT = 'ส่องกล้องไปที่บัตร AR';
+const BUILDERS = [buildAR1, buildAR2, buildAR3, buildAR4, buildAR5];
+function setMode(i) {
+  current = i;
+  $('panelTitle').textContent = MODE_NAMES[i];
+  sceneEls.forEach((el, k) => el.classList.toggle('on', k === i));
+  document.querySelectorAll('#modes button').forEach((b) => b.classList.toggle('on', +b.dataset.m === i));
+  roots.forEach((r, k) => r.visible = k === i);
+  if (roots[i]) KIT.pop(roots[i]);
+  if (i !== 1) BoxSound.slide(OBJS[0], 0);
+  if ($('chip').classList.contains('found')) $('chipText').textContent = 'พบบัตรแล้ว · ' + MODE_NAMES[i].split(' · ')[0];
+  if ($('panel').classList.contains('collapsed')) $('collapseBtn').click();
+  requestAnimationFrame(() => scenes[i] && scenes[i].onShow());
+  if (onModeChange) onModeChange(i);
+}
+document.querySelectorAll('#modes button').forEach((b) => b.onclick = () => setMode(+b.dataset.m));
+$('collapseBtn').onclick = () => {
+  const p = $('panel');
+  p.classList.toggle('collapsed');
+  $('collapseBtn').textContent = p.classList.contains('collapsed') ? 'ขยาย' : 'ย่อ';
+  if (!p.classList.contains('collapsed')) requestAnimationFrame(() => scenes[current] && scenes[current].onShow());
+};
+
+// ===== การ์ดความรู้ (ปุ่ม 📘) =====
+const KNOW = [
+  [
+    { t: 'ฟิสิกส์คืออะไร', h: 'ฟิสิกส์เป็นวิทยาศาสตร์แขนงหนึ่งที่ศึกษาเกี่ยวกับ<b>สสาร พลังงาน อันตรกิริยาระหว่างสสารกับพลังงาน และแรงพื้นฐานในธรรมชาติ</b><br>หรือกล่าวได้ว่า เป็นศาสตร์ที่ว่าด้วยกฎเกณฑ์หรือปรากฏการณ์ทางธรรมชาติของสิ่งไม่มีชีวิต ในเรื่องอันตรกิริยา (interaction) ของอนุภาคของสสารและพลังงาน' },
+    { t: 'ความรู้ทางฟิสิกส์ได้มาอย่างไร', h: 'ได้มาจาก<b>การสังเกต การทดลอง และเก็บรวบรวมข้อมูลมาวิเคราะห์</b> หรือจาก<b>การสร้างแบบจำลองทางความคิด</b> แล้วสรุปเป็น <b>ทฤษฎี หลักการ หรือกฎ</b><br>ความรู้เหล่านี้ใช้อธิบายปรากฏการณ์ธรรมชาติ หรือทำนายสิ่งที่อาจเกิดขึ้นในอนาคต' },
+    { t: 'ความรู้เปลี่ยนแปลงและพัฒนาได้', h: 'ประวัติความเป็นมาและพัฒนาการของหลักการและแนวคิดทางฟิสิกส์ <b>เป็นพื้นฐานในการแสวงหาความรู้ใหม่</b> เมื่อมีหลักฐานใหม่ ความรู้เดิมอาจถูกแก้ไขหรือขยายให้ครอบคลุมขึ้น เช่น แนวคิดของอริสโตเติลถูกตรวจสอบด้วยการทดลองของกาลิเลโอ' },
+    { t: 'ฟิสิกส์กับเทคโนโลยี', h: 'ความรู้ฟิสิกส์นำไปพัฒนาเทคโนโลยี และ<b>ความก้าวหน้าทางเทคโนโลยีก็มีส่วนในการค้นหาความรู้ใหม่ทางวิทยาศาสตร์</b> เช่น กล้องโทรทรรศน์ เครื่องเร่งอนุภาค ดาวเทียม' },
+  ],
+  [
+    { t: 'กิจกรรมกล่องปริศนา', h: '<b>จุดประสงค์</b> เปรียบเทียบการทำกิจกรรมกล่องปริศนากับการได้มาซึ่งความรู้ ทฤษฎี หลักการ หรือกฎทางวิทยาศาสตร์<br><b>วัสดุ</b> กล่องโลหะปิดผนึก เปิดไม่ได้ ข้างในมีวัตถุกล่องละ 1 ชิ้น เช่น ลวดเสียบกระดาษ ลูกแก้ว ลูกเต๋า ไม้จิ้มฟัน ถุงชา ถุงทราย' },
+    { t: 'วิธีหาคำตอบโดยไม่เปิดกล่อง', h: '• <b>ยก</b> เพื่อเปรียบเทียบน้ำหนักของวัตถุ<br>• <b>เขย่า</b> เพื่อฟังเสียงที่วัตถุกระทบกับกล่องโลหะ<br>• <b>พลิกกลับไปกลับมา</b> เพื่อสังเกตแรงที่เกิดจากการกระทบกันระหว่างวัตถุกับกล่อง<br>• <b>เอียง</b> เพื่อสังเกตการกลิ้งหรือการไหลของวัตถุ' },
+    { t: 'บันทึกผลอย่างไร', h: 'บันทึก <b>ผลการสังเกต วิธีการที่ใช้ และข้อสรุปของกลุ่ม</b> ว่าวัตถุในกล่องคืออะไร แล้วเปลี่ยนกล่องใหม่ทำซ้ำจนครบทุกกล่อง ตารางในแผงจะบันทึกผลให้อัตโนมัติ (กด ✨ → 📋 คัดลอกตารางไปวางในใบงานได้)' },
+    { t: 'กล่องเทียบ (ขั้นขยายความรู้)', h: 'นำวัตถุที่คิดว่าเป็นคำตอบใส่ในกล่องโลหะที่คล้ายกัน แล้วทำแบบเดียวกัน ถ้าผลการสังเกตออกมาคล้ายกัน แสดงว่าอาจเป็นวัตถุเดียวกัน <b>เปรียบได้กับการทดลองทางวิทยาศาสตร์ที่เทียบเคียงการทำงานของธรรมชาติ</b>' },
+  ],
+  [
+    { t: 'ข้อสรุปกิจกรรมกล่องปริศนา', h: '“กิจกรรมกล่องปริศนาเปรียบได้กับการได้มาซึ่งความรู้ ทฤษฎี หลักการ หรือกฎทางวิทยาศาสตร์ โดยวัตถุที่อยู่ในกล่องเปรียบได้กับความรู้และคำอธิบายปรากฏการณ์ในธรรมชาติที่นักวิทยาศาสตร์ต้องการค้นพบ … วิธีการที่ใช้เปรียบได้กับกระบวนการทางวิทยาศาสตร์ เช่น <b>การสังเกต การจำแนกประเภท การตั้งสมมติฐาน การตีความหมายข้อมูลและการลงข้อสรุป และการสร้างแบบจำลอง</b>”' },
+    { t: 'วิทยาศาสตร์ธรรมชาติ 3 แขนง', h: '1. <b>วิทยาศาสตร์กายภาพ</b> สิ่งไม่มีชีวิต เช่น เคมี ฟิสิกส์ คณิตศาสตร์ ดาราศาสตร์<br>2. <b>วิทยาศาสตร์ชีวภาพ</b> สิ่งมีชีวิต เช่น สัตววิทยา จุลชีววิทยา<br>3. <b>วิทยาศาสตร์สังคม</b> การดำรงชีวิตร่วมกันของมนุษย์ เช่น จิตวิทยา รัฐศาสตร์ เศรษฐศาสตร์' },
+    { t: 'วิธีการทางวิทยาศาสตร์', h: 'การแสวงหาความรู้อย่างมีกระบวนการเป็นแบบแผน มี 5 ขั้นตอน<br><span class="eq">กำหนดปัญหา → ตั้งสมมติฐาน → ตรวจสอบสมมติฐาน → วิเคราะห์ข้อมูล → สรุปผล</span>' },
+  ],
+  [
+    { t: 'ฟิสิกส์ยุคเก่าและยุคใหม่', h: '<b>ยุคเก่า (classical)</b> ก่อนราว ค.ศ. 1900: กลศาสตร์ ความร้อน เสียง แสง ไฟฟ้าและแม่เหล็ก<br><b>ยุคใหม่ (modern)</b> ตั้งแต่ราว ค.ศ. 1900: ทฤษฎีสัมพัทธภาพ ควอนตัม โครงสร้างอะตอม นิวเคลียส อนุภาค ของแข็ง จักรวาลวิทยา' },
+    { t: 'เทคโนโลยีคืออะไร', h: '<b>เทคโนโลยี</b> คือ การนำความรู้ทางวิทยาศาสตร์และศาสตร์อื่น ๆ มาผสมผสาน ประยุกต์ เพื่อสนองเป้าหมายเฉพาะตามความต้องการของมนุษย์ ด้วยการนำทรัพยากรต่าง ๆ มาใช้ในการผลิต' },
+    { t: 'ฟิสิกส์ ⇄ เทคโนโลยี', h: 'ฟิสิกส์ → เทคโนโลยี: แม่เหล็กไฟฟ้า → เครื่องกำเนิดไฟฟ้า · คลื่นแม่เหล็กไฟฟ้า → การสื่อสารไร้สาย · สัมพัทธภาพ → GPS<br>เทคโนโลยี → ความรู้ใหม่: กล้องโทรทรรศน์ → ค้นพบดวงจันทร์ของดาวพฤหัสบดี' },
+  ],
+  [
+    { t: 'สรุปบทเรียน', h: 'ฟิสิกส์ศึกษาสสาร พลังงาน และแรงในธรรมชาติ · ความรู้ได้จากการสังเกต ทดลอง วิเคราะห์ และสร้างแบบจำลอง · ความรู้เปลี่ยนแปลงพัฒนาได้ · ฟิสิกส์กับเทคโนโลยีส่งเสริมกัน' },
+    { t: 'เกณฑ์ผ่าน', h: 'ตอบถูกอย่างน้อย <b>6 ใน 10 ข้อ (ร้อยละ 60)</b> ตามเกณฑ์การวัดผลด้านความรู้ในแผน' },
+  ],
+];
+const FORMULAS = ['', '', '', '', '<div class="why">อ่านโจทย์ให้ครบ ตัดตัวเลือกที่ขัดกับความรู้ใน AR 1–4 ออกก่อน</div>'];
+
+// ===== โหมด 3 มิติ (ไม่ใช้กล้อง): บัตรเดียว เลือกสื่อที่แถบในแผง =====
+let onModeChange = null;
+async function start3D() {
+  $('start').style.display = 'none';
+  try { await Promise.race([document.fonts.load('700 84px Sarabun'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  const V = KIT.make3D(); FX.view = V;
+  const anchor = V.anchor();
+  const base = new THREE.Group(); base.rotation.x = Math.PI / 2; anchor.add(base);
+  const builders = BUILDERS;
+  builders.forEach((b, i) => { const r = new THREE.Group(); base.add(r); roots[i] = r; scenes[i] = b(r); });
+  const tabs = $('viewTabs');
+  tabs.innerHTML = '<button class="on">โหมด 3 มิติ · เลือกสื่อที่แถบในแผง</button><a href="./" title="กลับไปใช้กล้อง">📷</a>';
+  tabs.style.display = 'flex';
+  let touched = false;
+  V.renderer.domElement.addEventListener('pointerdown', () => { touched = true; });
+  onModeChange = () => { touched = false; requestAnimationFrame(() => V.fit(anchor)); setTimeout(() => { if (!touched) V.fit(anchor); }, 600); };
+  $('slowBtn').style.display = 'block'; $('soundBtn').style.display = 'block'; $('panel').style.display = 'flex';
+  KIT.afterStart();
+  try { roots.forEach((r) => r.visible = true); V.renderer.compile(V.scene, V.camera); } catch (e) {}   // เตรียมภาพทุกโหมดไว้ก่อน เปลี่ยนโหมดแล้วไม่สะดุด
+  setMode(0);
+  const clock = new THREE.Clock();
+  V.renderer.setAnimationLoop(() => {
+    const raw = clock.getDelta(); KIT.tick(raw, V.renderer);
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
+    stepTweens(dt); scenes[current].update(dt);
+    V.frame(); V.renderer.render(V.scene, V.camera); updateLabels(V.camera, V.renderer); fxAfterRender(V.renderer);
+  });
+}
+
+// =====================================================================
+// ส่วนเสริม: ให้ทุกเครื่องเข้าได้ (เปิดในแอป / ไม่มีกล้อง / เครื่องช้า / เน็ตอ่อน)
+// + แผ่นความรู้ ปุ่มดูวิธีคิด และอ่านให้ฟัง
+// =====================================================================
+const KIT = (() => {
+  const ua = navigator.userAgent || '';
+  const inApp = /Line\//i.test(ua) ? 'LINE' : /FBAN|FBAV|FB_IAB|FBIOS|FB4A/i.test(ua) ? 'Facebook' : /Messenger/i.test(ua) ? 'Messenger'
+    : /Instagram/i.test(ua) ? 'Instagram' : /TikTok|musical_ly|BytedanceWebview/i.test(ua) ? 'TikTok' : /MicroMessenger/i.test(ua) ? 'WeChat' : /Twitter/i.test(ua) ? 'X' : null;
+  const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const camOK = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext !== false;
+  let lite = false;
+  try { lite = localStorage.getItem('arLite') === '1'; } catch (e) {}
+  if (!lite && navigator.deviceMemory && navigator.deviceMemory <= 2) lite = true;   // Android หน่วยความจำน้อย (เครื่องอื่นใช้การวัดความลื่นแทน)
+  let cfg = null, toastT = 0;
+
+  function toast(t, ms = 3500) {
+    const el = $('toast'); el.innerHTML = t; el.style.display = 'block';
+    clearTimeout(toastT); toastT = setTimeout(() => { el.style.display = 'none'; }, ms);
+  }
+  const pixelRatio = () => Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2);
+  // โหมดกล้อง: ภาพจากกล้องละเอียดไม่สูง วาดภาพ 3 มิติที่ความละเอียดพอดีจอ เหลือแรงเครื่องให้ระบบจับภาพ marker
+  function applyLite(r) { if (r) r.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1 : 1.25)); }
+
+  // ตรวจความลื่น: ถ้าภาพกระตุกต่อเนื่อง เปิดโหมดประหยัดให้เอง
+  // ปรับความละเอียดภาพอัตโนมัติแบบเงียบ ๆ: เครื่องเริ่มหน่วง → ลดความละเอียดทีละนิด · ลื่นแล้ว → ค่อย ๆ คืนความคมชัด
+  // ลดได้หลายขั้นเมื่อเครื่องหน่วง แต่เพิ่มคืนได้ช้า ๆ และไม่เกินค่าเริ่มต้น จึงไม่สลับขึ้นลงจนภาพสะดุด
+  let acc = 0, frames = 0, prCur = null, prTop = null, good = 0, slow = 0, drops = 0;
+  const slowHooks = [];
+  function goLite() {
+    if (lite) return; lite = true;
+    slowHooks.forEach((h) => { try { h(); } catch (e) {} });
+  }
+  function onSlow(h) { slowHooks.push(h); if (lite) { try { h(); } catch (e) {} } }
+  function tick(raw, renderer) {
+    if (raw > 0.5 || document.hidden) { acc = 0; frames = 0; return; }   // เพิ่งกลับมาจากพับแอป/สลับแท็บ ไม่นับ
+    acc += raw; frames++;
+    if (acc < 1.5) return;
+    const fps = frames / acc; acc = 0; frames = 0;
+    if (performance.now() < 5000 || !renderer || !renderer.setPixelRatio) return;
+    if (prCur === null) { prCur = renderer.getPixelRatio ? renderer.getPixelRatio() : 1; prTop = prCur; }
+    if (fps < 40 && prCur > 1) { prCur = Math.max(1, +(prCur - 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; drops++; }
+    else if (fps > 57 && prCur < prTop && drops < 3) { if (++good >= 8) { prCur = Math.min(prTop, +(prCur + 0.25).toFixed(2)); renderer.setPixelRatio(prCur); good = 0; } }
+    else good = 0;
+    if (fps < 28 && prCur <= 1) { if (++slow >= 3) goLite(); } else slow = 0;
+  }
+
+  // ---------- อ่านให้ฟัง (เสียงภาษาไทยของเครื่อง) ----------
+  // แบบเสียงพูด: เจ้าหญิง (หวาน ใส สดใส) · การ์ตูน (สูง เร็ว ตื่นเต้น) · ปกติ
+  const VOICES = {
+    princess: { lab: '👸 เจ้าหญิง', pitch: 1.22, rate: 0.98,
+      hi: ['สวัสดีจ้าเพื่อน ๆ! มาผจญภัยในโลกฟิสิกส์ด้วยกันนะ', 'ว้าว! ตื่นเต้นจังเลย มาฟังกันนะคะ', 'เย้! วันนี้เราจะได้ค้นพบเรื่องใหม่ด้วยกันจ้า', 'มาเถอะจ้า ไปดูความลับของโมเมนตัมกัน!'] },
+    cartoon: { lab: '🧸 การ์ตูน', pitch: 1.38, rate: 1.04, hi: ['ว้าว! มาฟังกันเลย!', 'เย้! มาเรียนรู้กันนะ!', 'ตื่นเต้นจัง! ฟังให้ดีนะ!', 'มาดูกันเลย!'] },
+    normal: { lab: '🙂 ปกติ', pitch: 1, rate: 0.95, hi: null },
+  };
+  const ORDER = ['princess', 'cartoon', 'normal'];
+  let voice = null, vstyle = 'princess';
+  try { const v = localStorage.getItem('arVoice2'); if (VOICES[v]) vstyle = v; } catch (e) {}
+  // เลือกเสียงภาษาไทยที่ชัดที่สุดของเครื่อง (เสียงคุณภาพสูงก่อน)
+  const pickVoice = () => { try { const vs = speechSynthesis.getVoices().filter((v) => /^th/i.test(v.lang));
+    const loc = vs.filter((v) => v.localService !== false); const pool = loc.length ? loc : vs;
+    voice = pool.find((v) => /premium|enhanced|ปรับปรุง|natural|neural/i.test(v.name)) || pool.find((v) => /kanya|narisa|premwadee|google/i.test(v.name)) || pool[0] || null; } catch (e) {} };
+  if ('speechSynthesis' in window) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  function sayable(html) {
+    const d = document.createElement('div'); d.innerHTML = html.replace(/<br\s*\/?>/gi, '. ').replace(/<\/(div|p|li|h4)>/gi, '. ');
+    d.querySelectorAll('button, canvas, .noread').forEach((x) => x.remove());
+    let t = d.textContent;
+    t = t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B50}\u{2B06}\u{2194}-\u{21FF}\u{FE0F}]/gu, ' ').replace(/\s*=\s*/g, ' = ').replace(/([A-Za-z])_([A-Z]) ([A-Za-z])_([A-Z])/g, '$1_$2 คูณ $3_$4').replace(/_/g, ' ของ ');
+    // 1) บอกชื่อสมการก่อนอ่านสมการ
+    const NAMES = [
+      [/m₁u₁ \+ m₂u₂ = m₁v₁ \+ m₂v₂/g, 'กฎการอนุรักษ์โมเมนตัม คือ '],
+      [/0 = m₁v₁ \+ m₂v₂/g, 'กฎการอนุรักษ์โมเมนตัมขณะดีดตัวแยก คือ '],
+      [/ΣF = Δp ?\/ ?Δt/g, 'กฎการเคลื่อนที่ข้อที่สองของนิวตันในรูปโมเมนตัม คือ '],
+      [/(^|[^Σ])(F = Δp ?\/ ?Δt)/g, 'แรงดลเฉลี่ย คือ ', 2],
+      [/J = Δp = F ?· ?Δt|J = F ?· ?Δt/g, 'การดล คือ '],
+      [/Δp = mv − mu|Δp = p หลัง − p ก่อน|Δp = m\(v − u\)/g, 'การเปลี่ยนโมเมนตัม คือ '],
+      [/(^|[^ΣΔA-Za-z])(p = mv)(?![₁₂])/g, 'สูตรโมเมนตัม คือ ', 2],
+      [/Ek = ½mv²/g, 'สูตรพลังงานจลน์ คือ '],
+      [/v = √\(2gh\)/g, 'สูตรความเร็วของวัตถุที่ตกจากที่สูง คือ '],
+    ];
+    for (const [re, name, grp] of NAMES) t = t.replace(re, (...a) => grp ? a[1] + name + a[2] : name + a[0]);
+    // 2) หน่วย
+    const UNITS = [[/kg·m\/s²/g, ' กิโลกรัมเมตรต่อวินาทีกำลังสอง'], [/kg·m\/s/g, ' กิโลกรัมเมตรต่อวินาที'], [/N·s/g, ' นิวตันวินาที'], [/m\/s²/g, ' เมตรต่อวินาทีกำลังสอง'],
+      [/km\/h/g, ' กิโลเมตรต่อชั่วโมง'], [/m\/s/g, ' เมตรต่อวินาที'], [/(\d) ?N(?![\w₁₂′])/g, '$1 นิวตัน'], [/(\d) J(?![\w₁₂′])/g, '$1 จูล'], [/(\d) ?kg\b/g, '$1 กิโลกรัม'],
+      [/(\d) g(?![\w₁₂′])/g, '$1 กรัม'], [/(\d) ?cm\b/g, '$1 เซนติเมตร'], [/(\d) s(?![\w₁₂′])/g, '$1 วินาที'], [/(\d) m(?![\w₁₂′])/g, '$1 เมตร'], [/(\d) ?%/g, '$1 เปอร์เซ็นต์'], [/(\d) ?°/g, '$1 องศา'],
+      [/\bkg\b/g, 'กิโลกรัม'], [/\bJ\b(?= *\))/g, 'จูล'], [/\(N\)/g, '(นิวตัน)'], [/\(s\)/g, '(วินาที)'], [/\(m\)/g, '(เมตร)'], [/\(g\)/g, '(กรัม)']];
+    for (const [a, b] of UNITS) t = t.replace(a, b);
+    // 3) อ่านตัวแปรเป็นชื่อปริมาณ เช่น p = โมเมนตัม, Δt = ช่วงเวลา, mv = มวลคูณความเร็ว
+    const VAR = { 'ΣEk': 'พลังงานจลน์รวม', 'Σp': 'โมเมนตัมรวม', 'ΣF': 'แรงลัพธ์', 'Σm': 'มวลรวม', 'Δp': 'การเปลี่ยนโมเมนตัม', 'Δt': 'ช่วงเวลา', 'Δv': 'การเปลี่ยนความเร็ว',
+      'F₁₂': 'แรงที่วัตถุที่หนึ่งกระทำต่อวัตถุที่สอง', 'F₂₁': 'แรงที่วัตถุที่สองกระทำต่อวัตถุที่หนึ่ง', 'Ek': 'พลังงานจลน์',
+      cos: 'โคไซน์', p: 'โมเมนตัม', m: 'มวล', f: 'แรงเสียดทาน', 'μ': 'สัมประสิทธิ์แรงเสียดทาน', d: 'ระยะยุบตัว', s: 'ระยะทาง', L: 'ความยาวสาย', 'θ': 'มุม', v: 'ความเร็ว', u: 'ความเร็วต้น', F: 'แรง', J: 'การดล', g: 'ความเร่งโน้มถ่วง', h: 'ความสูง', a: 'ความเร่ง', t: 'เวลา', E: 'พลังงาน', e: 'ความเด้ง', n: 'จำนวน' };
+    const KEYS = Object.keys(VAR).sort((x, y) => y.length - x.length);
+    const SUB = { '₁': 'ของวัตถุที่หนึ่ง', '₂': 'ของวัตถุที่สอง', '′': 'ใหม่' };
+    function speakRun(r) {
+      const out = []; let i = 0, prevOperand = false, ok = false;
+      const push = (w, operand) => { if (operand && prevOperand) out.push('คูณ'); out.push(w); prevOperand = operand; };
+      while (i < r.length) {
+        const ch = r[i];
+        const k = KEYS.find((key) => r.startsWith(key, i));
+        if (k) {
+          i += k.length; let w = VAR[k];
+          while (i < r.length && SUB[r[i]]) { w += SUB[r[i]]; i++; }
+          push(w, true); ok = true; continue;
+        }
+        const num = /^[0-9]+(\.[0-9]+)?/.exec(r.slice(i));
+        if (num) { push(num[0], true); i += num[0].length; continue; }
+        if (ch === '½') { push('ครึ่งหนึ่ง', true); i++; continue; }
+        if (ch === '√') { if (prevOperand) out.push('คูณ'); out.push('รากที่สองของ'); prevOperand = false; i++; continue; }
+        if (ch === '(') { if (prevOperand) out.push('คูณ'); prevOperand = false; i++; continue; }
+        if (ch === ')') { prevOperand = true; i++; if (r[i] === '²') { out.push('ทั้งหมดยกกำลังสอง'); i++; } continue; }
+        if (ch === '²') { out.push('กำลังสอง'); i++; continue; }
+        if (ch === '·') { out.push('คูณ'); prevOperand = false; i++; continue; }
+        if (ch === '/') { out.push('หารด้วย'); prevOperand = false; i++; continue; }
+        return null;   // มีตัวอักษรที่ไม่ใช่สัญลักษณ์ฟิสิกส์ เช่น คำภาษาอังกฤษ ให้อ่านตามเดิม
+      }
+      return ok ? ' ' + out.join(' ') + ' ' : null;
+    }
+    t = t.replace(/(?:[ΣΔ½√A-Za-z₁₂²()·/′μθ]|[0-9]+(?:\.[0-9]+)?)+/g, (r) => {
+      if (!/[A-Za-zμθ]/.test(r)) return r;
+      const sp = speakRun(r);
+      return sp === null ? r : sp;
+    });
+    // 4) เครื่องหมาย
+    const OPS = [[/\)\s*\(/g, ' คูณ '], [/(\d)\s*\((?=\s*[\d+−-])/g, '$1 คูณ '], [/(^|[\s(=])\+(?=\s*\d)/g, '$1 บวก '], [/ \/ /g, ' หารด้วย '], [/ \+ /g, ' บวก '], [/−/g, ' ลบ '], [/×/g, ' คูณ '], [/÷/g, ' หารด้วย '], [/(\d)\s*\/\s*(\d)/g, '$1 หารด้วย $2'],
+      [/ = /g, ' เท่ากับ '], [/=/g, ' เท่ากับ '], [/≈/g, ' ประมาณ '], [/∝/g, ' แปรผันตาม '], [/→/g, ' ดังนั้น '], [/≤/g, ' น้อยกว่าหรือเท่ากับ '], [/≥/g, ' มากกว่าหรือเท่ากับ '], [/[<]/g, ' น้อยกว่า '], [/[>]/g, ' มากกว่า '],
+      [/Δ/g, 'การเปลี่ยน '], [/Σ/g, 'ผลรวม '], [/½/g, 'ครึ่งหนึ่ง '], [/²/g, ' กำลังสอง'], [/√/g, 'รากที่สองของ '], [/[₁]/g, ' หนึ่ง'], [/[₂]/g, ' สอง'], [/[•·]/g, ' '], [/[()]/g, ' '], [/\//g, ' หารด้วย ']];
+    for (const [a, b] of OPS) t = t.replace(a, b);
+    return t.replace(/\s+/g, ' ').replace(/ \./g, '.').trim();
+  }
+  let sayQ = [], sayT = 0, keepT = 0;
+  function stopSpeak() { clearTimeout(sayT); clearInterval(keepT); sayQ = []; try { speechSynthesis.cancel(); } catch (e) {} }
+  function speak(html, quick = false) {
+    if (!('speechSynthesis' in window)) { toast('เบราว์เซอร์นี้อ่านออกเสียงไม่ได้'); return; }
+    stopSpeak(); pickVoice();
+    let text = sayable(html);
+    const VS = VOICES[vstyle];
+    if (VS.hi && !quick) {   // เปิดด้วยคำทักทายสั้น ๆ ให้ตื่นเต้น + เสียงวิบวับ
+      const hi = VS.hi;
+      text = hi[Math.floor(Math.random() * hi.length)] + '. ' + text;
+      try { Sound.init(); Sound.sparkle(0, 0.09); } catch (e) {}
+    }
+    if (!voice) toast('ถ้าไม่มีเสียง ให้ติดตั้งเสียงภาษาไทยในการตั้งค่าเครื่อง (การช่วยการเข้าถึง → เนื้อหาที่พูด)', 4500);
+    // แบ่งเป็นท่อนสั้น เพราะบางเครื่องตัดเสียงเมื่อข้อความยาว
+    // รวมประโยคเป็นท่อนยาวพอดี (ไม่เกิน ~220 ตัวอักษร) ให้พูดต่อเนื่อง ไม่หยุดเว้นทุกประโยค
+    const parts = []; let cur = '';
+    const add = (seg) => { if (!seg) return; if (cur && cur.length + seg.length + 1 > 220) { parts.push(cur); cur = seg; } else cur = cur ? cur + ' ' + seg : seg; };
+    for (const seg0 of text.replace(/([.!?])\s+/g, '$1\u0001').split('\u0001')) {
+      let rest = seg0.trim();
+      while (rest.length > 220) { let cut = rest.lastIndexOf(' ', 220); if (cut < 60) cut = 220; add(rest.slice(0, cut)); rest = rest.slice(cut).trim(); }
+      add(rest);
+    }
+    if (cur) parts.push(cur);
+    sayQ = parts.map((p, k) => {
+      const u = new SpeechSynthesisUtterance(p); u.lang = 'th-TH'; if (voice) u.voice = voice;
+      // เสียงการ์ตูน: เสียงสูง ใส พูดเร็วขึ้นเล็กน้อย แต่ยังชัด · เสียงปกติ: เสียงธรรมดา พูดช้าลงนิด
+      u.pitch = VS.pitch; u.rate = VS.rate;
+      if (k === parts.length - 1) u.onend = u.onerror = () => { clearInterval(keepT); if (VS.hi) { try { Sound.ding(); } catch (e) {} } };
+      return u;
+    });
+    const q = sayQ;
+    // รอเสี้ยววินาทีหลังหยุดเสียงเก่า (Chrome บางเครื่องจะทิ้งท่อนแรกถ้าสั่งพูดทันที)
+    sayT = setTimeout(() => {
+      if (q !== sayQ) return;
+      q.forEach((u) => speechSynthesis.speak(u));
+      // Chrome บนคอมพิวเตอร์ที่ใช้เสียงออนไลน์ จะหยุดพูดเองหลัง ~15 วินาที: กระตุ้นให้พูดต่อ
+      if (voice && voice.localService === false && !isAndroid) keepT = setInterval(() => { if (!speechSynthesis.speaking) return clearInterval(keepT); speechSynthesis.pause(); speechSynthesis.resume(); }, 10000);
+    }, 120);
+  }
+
+  // ---------- แผ่นความรู้ / วิธีคิด ----------
+  let sheetSay = '';
+  function openSheet(title, html, after) {
+    $('shTitle').textContent = title; $('shBody').innerHTML = html; $('shBody').scrollTop = 0; sheetSay = html;
+    $('sheet').classList.add('on');
+    $('shBody').querySelectorAll('[data-say]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); speak(b.closest('.kc, .why').innerHTML); });
+    if (after) after($('shBody'));
+  }
+  function closeSheet() { $('sheet').classList.remove('on'); stopSpeak(); }
+
+  function showKnow() {
+    const i = cfg.getCur(), cards = (cfg.know[i] || []).concat(cfg.knowAll || []);
+    const html = cards.map((c, k) => `<div class="kc" data-k="${k}"><h4><span>${c.t}</span><button data-say>🔈</button></h4>${c.h}</div>`).join('');
+    openSheet('📘 ความรู้ · ' + cfg.names[i], html || '<p class="muted">ฉากนี้ยังไม่มีการ์ดความรู้</p>', (body) => {
+      cards.forEach((c, k) => { if (c.w) { try { c.w(body.querySelector(`.kc[data-k="${k}"]`)); } catch (e) { console.error(e); } } });
+    });
+  }
+  function showWhy() {
+    const i = cfg.getCur(), s = cfg.scenes[i];
+    let html = null;
+    try { html = s && s.explain ? s.explain() : null; } catch (e) { console.error(e); }
+    if (!html) html = cfg.formulas[i] || '<p class="muted">ฉากนี้ไม่มีการคำนวณ</p>';
+    openSheet('💡 วิธีคิด · ' + cfg.names[i], '<div class="steps">' + html + '</div>', (body) => {
+      body.querySelectorAll('.steps > *').forEach((el, k) => { el.style.animationDelay = (k * 0.35) + 's'; });
+    });
+  }
+
+  // ---------- หน้าเริ่มต้น ----------
+  function setupStart(c) {
+    cfg = c;
+    const chk = $('liteChk'); chk.checked = lite;
+    chk.onchange = () => { lite = chk.checked; try { localStorage.setItem('arLite', lite ? '1' : '0'); } catch (e) {} };
+    $('start3dBtn').onclick = () => { Sound.init(); cfg.start3D(); };
+    $('knowBtn').onclick = showKnow; $('whyBtn').onclick = showWhy;
+    $('shClose').onclick = closeSheet; $('sheet').onclick = (e) => { if (e.target.id === 'sheet') closeSheet(); };
+    $('shSpeak').onclick = () => speak(sheetSay);
+    const vLab = () => { $('shVoice').textContent = VOICES[vstyle].lab; };
+    vLab();
+    $('shVoice').onclick = () => { vstyle = ORDER[(ORDER.indexOf(vstyle) + 1) % ORDER.length]; try { localStorage.setItem('arVoice2', vstyle); } catch (e) {} vLab(); stopSpeak(); Sound.init(); Sound.pop();
+      speak(vstyle === 'normal' ? 'เปลี่ยนเป็นเสียงปกติ' : vstyle === 'princess' ? 'สวัสดีจ้า! ฉันจะเป็นคนเล่าความรู้ให้ฟังนะ' : 'เย้! เสียงการ์ตูนมาแล้ว!', true); };
+    if (inApp) {
+      const url = location.href.split('#')[0];
+      const intent = isAndroid ? `intent://${location.host}${location.pathname}${location.search}#Intent;scheme=https;package=com.android.chrome;end` : '';
+      $('iab').innerHTML = `<b>เปิดอยู่ในแอป ${inApp}</b> กล้องอาจเปิดไม่ได้<br>` +
+        (isIOS ? 'แตะ <b>⋯</b> หรือ <b>ไอคอนเข็มทิศ</b> แล้วเลือก <b>“เปิดใน Safari”</b>' : 'แตะ <b>⋮</b> มุมขวาบน แล้วเลือก <b>“เปิดในเบราว์เซอร์”</b> หรือกดปุ่มด้านล่าง') +
+        '<br>หรือกดปุ่มสีฟ้า “ดูแบบ 3 มิติ” ได้ทันที' +
+        `<div class="row2">${intent ? `<a href="${intent}">เปิดใน Chrome</a>` : ''}<button id="copyLink">คัดลอกลิงก์</button></div>`;
+      $('iab').style.display = 'block'; $('start3dBtn').classList.add('hl');
+      $('copyLink').onclick = async () => {
+        try { await navigator.clipboard.writeText(url); toast('คัดลอกลิงก์แล้ว ไปวางใน Safari หรือ Chrome'); }
+        catch (e) { prompt('คัดลอกลิงก์นี้ไปเปิดใน Safari หรือ Chrome', url); }
+      };
+    }
+    if (!camOK) {
+      $('startMsg').style.color = '#ffd91a';
+      $('startMsg').textContent = window.isSecureContext === false ? 'ต้องเปิดผ่านลิงก์ https จึงจะใช้กล้องได้ ระหว่างนี้ใช้ปุ่มสีฟ้าได้' : 'เบราว์เซอร์นี้เปิดกล้องผ่านเว็บไม่ได้ ใช้ปุ่มสีฟ้า “ดูแบบ 3 มิติ” ได้เลย';
+      $('start3dBtn').classList.add('hl');
+    }
+    if (/[?&]mode=3d/.test(location.search)) setTimeout(() => $('start3dBtn').click(), 50);
+  }
+  function camFailed() {
+    $('start3dBtn').classList.add('hl');
+    $('startMsg').textContent = 'เปิดกล้องไม่ได้ ตรวจว่ากด “อนุญาต” ใช้กล้องแล้วลองใหม่ หรือกดปุ่มสีฟ้า “ดูแบบ 3 มิติ” ใช้งานต่อได้ทันที';
+  }
+  function afterStart() { $('tools').style.display = 'flex'; }
+
+  // ---------- โหมด 3 มิติ (ไม่ใช้กล้อง) ----------
+  const reduceMotion = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
+  // ฉากเด้งเข้าแบบนุ่มนวล (สเกล 0.8 → 1 แบบเด้งนิด ๆ)
+  function pop(obj) {
+    if (!obj || reduceMotion) return;
+    const t0 = performance.now(), d = 520;
+    const f = (now) => { const k = Math.min(1, (now - t0) / d), c = 1.70158, e = 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2);
+      obj.scale.setScalar(0.8 + 0.2 * e); if (k < 1) requestAnimationFrame(f); else obj.scale.setScalar(1); };
+    requestAnimationFrame(f);
+  }
+  function make3D() {
+    const renderer = new THREE.WebGLRenderer({ antialias: !lite && (window.devicePixelRatio || 1) < 2, powerPreference: 'high-performance', stencil: false });
+    renderer.setPixelRatio(Math.min(pixelRatio(), 1.5)); renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.style.touchAction = 'none';
+    $('ar').appendChild(renderer.domElement);
+    const scene = new THREE.Scene();
+    { // ฉากหลังไล่สีน้ำเงิน–ม่วงแบบนุ่ม ๆ (วาดครั้งเดียว ไม่กินแรงเครื่อง)
+      const cv = document.createElement('canvas'); cv.width = 4; cv.height = 256; const g = cv.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#2b1d5c'); gr.addColorStop(0.45, '#1c2a55'); gr.addColorStop(1, '#0d1428');
+      g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+      const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; scene.background = tx;
+    }
+    // ละอองแสงลอยช้า ๆ รอบฉาก (160 จุด)
+    const dustN = reduceMotion ? 0 : 160, dustPos = new Float32Array(dustN * 3), dustSp = new Float32Array(dustN);
+    for (let i = 0; i < dustN; i++) { dustPos[i * 3] = (Math.random() - 0.5) * 6; dustPos[i * 3 + 1] = Math.random() * 2.2; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 6; dustSp[i] = 0.02 + Math.random() * 0.05; }
+    const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xbfd7ff, size: 0.018, transparent: true, opacity: 0.55, depthWrite: false }));
+    dust.userData.noFit = true; scene.add(dust); onSlow(() => { dust.visible = false; });
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(4, 64), new THREE.MeshLambertMaterial({ color: 0x26324f }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.004; scene.add(floor);
+    const grid = new THREE.GridHelper(8, 40, 0x3d4d75, 0x2e3a5c); grid.position.y = -0.003; scene.add(grid);
+    const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.01, 100);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    Object.assign(controls, { enableDamping: true, maxPolarAngle: Math.PI * 0.495, minDistance: 0.25, maxDistance: 7, screenSpacePanning: true });
+    // กลุ่มแทน "บัตร marker" ที่วางราบบนโต๊ะ (แกน z ของบัตรชี้ขึ้น เหมือนใน AR)
+    function anchor(paper = true) {
+      const g = new THREE.Group(); g.rotation.x = -Math.PI / 2; scene.add(g);
+      if (paper) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.72), new THREE.MeshLambertMaterial({ color: 0xf3efe4 })); p.position.z = -0.002; g.add(p); }
+      return g;
+    }
+    let W = innerWidth, H = innerHeight, lastKey = '', lastObj = null, touched = false, refitT = 0;
+    renderer.domElement.addEventListener('pointerdown', () => { touched = true; fly = null; });
+    // พื้นที่ว่างบนจอที่ไม่ถูกแถบปุ่มและแผงควบคุมบัง
+    function freeRect() {
+      let l = 6, t = 100, r = W - 6, b = H - 6 - 46;   // เว้นที่ให้แถบสรุปค่า
+      const p = $('panel');
+      if (p && getComputedStyle(p).display !== 'none') {
+        const pr = p.getBoundingClientRect();
+        if (pr.height >= H * 0.85 && pr.left > W * 0.3) r = pr.left - 6; else b = Math.min(b, pr.top - 6 - 46);
+      }
+      if (b - t < 140) t = Math.max(44, b - 140);
+      return { l, t, r, b };
+    }
+    function corners(obj) {
+      scene.updateMatrixWorld(true);
+      const pts = [], v = new THREE.Vector3();
+      obj.traverseVisible((o) => {
+        if (o.userData.noFit) return;
+        if (o.isSprite) {
+          o.getWorldPosition(v); const sx = Math.abs(o.scale.x) * 0.5 * 0.8, sy = Math.abs(o.scale.y) * 0.5;
+          for (const dx of [-sx, sx]) for (const dy of [-sy, sy]) pts.push(v.clone().add(new THREE.Vector3(dx, dy, 0)));
+        } else if (o.isMesh && o.geometry) {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          const bb = o.geometry.boundingBox; if (bb.isEmpty()) return;
+          for (const x of [bb.min.x, bb.max.x]) for (const y of [bb.min.y, bb.max.y]) for (const z of [bb.min.z, bb.max.z]) pts.push(new THREE.Vector3(x, y, z).applyMatrix4(o.matrixWorld));
+        }
+      });
+      if (!pts.length) pts.push(new THREE.Vector3(-0.5, 0, -0.4), new THREE.Vector3(0.5, 0.5, 0.4));
+      return pts;
+    }
+    let fly = null, flyOK = false;
+    window.refit3D = () => { if (lastObj) requestAnimationFrame(() => fit(lastObj)); };
+    function fit(obj) {
+      lastObj = obj; touched = false;
+      const R = freeRect();
+      const sc0 = obj.scale.clone(); obj.scale.set(1, 1, 1);   // วัดขนาดจริง (ไม่นับตอนกำลังเด้งเข้าฉาก)
+      const pts = corners(obj); obj.scale.copy(sc0); obj.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromPoints(pts);
+      const tv = Math.tan(camera.fov * Math.PI / 360), th = tv * W / H;
+      const tx = th * (R.r - R.l) / W * 0.96, ty = tv * (R.b - R.t) / H * 0.96;
+      const solve = (dir) => {
+      const target = box.getCenter(new THREE.Vector3());
+      const fwd = dir.clone().negate(), right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+      const up = new THREE.Vector3().crossVectors(right, fwd);
+      const ext = (d) => {   // ขอบเขตภาพที่ระยะ d (หน่วย tan)
+        const cam = target.clone().addScaledVector(dir, d);
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ok = true;
+        for (const p of pts) {
+          const q = p.clone().sub(cam), z = q.dot(fwd);
+          if (z < 0.05) { ok = false; break; }
+          const x = q.dot(right) / z, y = q.dot(up) / z;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        }
+        return { ok, x0, x1, y0, y1 };
+      };
+      let d = 1;
+      for (let it = 0; it < 3; it++) {
+        let lo = 0.3, hi = 12;
+        for (let k = 0; k < 30; k++) {
+          const m = (lo + hi) / 2, e = ext(m);
+          if (e.ok && (e.x1 - e.x0) <= 2 * tx && (e.y1 - e.y0) <= 2 * ty) hi = m; else lo = m;
+        }
+        d = hi;
+        const e = ext(d), mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2;
+        target.addScaledVector(right, mx * d).addScaledVector(up, my * d);
+      }
+      return { d, target, dir };
+      };
+      // มองจากด้านหน้าเป็นหลัก ถ้าฉากยาวมากบนจอแนวตั้ง ให้มองเฉียงจะเห็นใหญ่กว่า
+      let best = solve(new THREE.Vector3(0, 0.6, 1).normalize());
+      const alt = solve(new THREE.Vector3(0.55, 0.65, 1).normalize());
+      if (alt.d < best.d * 0.8) best = alt;
+      const { d, target, dir } = best;
+      const p1 = target.clone().addScaledVector(dir, d);
+      if (!reduceMotion && flyOK && camera.position.lengthSq() > 0) fly = { t0: performance.now(), d: 650, p0: camera.position.clone(), p1, t0v: controls.target.clone(), t1: target.clone() };   // กล้องค่อย ๆ บินไปมุมใหม่
+      else if (!reduceMotion && !flyOK) {   // เปิดครั้งแรก: กล้องบินโฉบเข้าหาฉากแบบหนัง
+        const p0 = target.clone().add(p1.clone().sub(target).multiplyScalar(2.8).applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.1)); p0.y += 0.6;
+        camera.position.copy(p0); controls.target.copy(target);
+        fly = { t0: performance.now(), d: 1500, p0, p1, t0v: target.clone(), t1: target.clone() };
+      } else { controls.target.copy(target); camera.position.copy(p1); }
+      flyOK = true;
+      controls.maxDistance = Math.max(7, d * 2.5);
+      lastKey = ''; controls.update();
+    }
+    // รวมการเปลี่ยนขนาดจอหลายครั้งติดกัน (เช่น แถบที่อยู่เว็บเลื่อนขึ้นลง) เป็นครั้งเดียว และข้ามถ้าขนาดไม่เปลี่ยน
+    let rzF = 0;
+    function onResize() {
+      if (rzF) return;
+      rzF = requestAnimationFrame(() => { rzF = 0; if (innerWidth === W && innerHeight === H) return;
+        W = innerWidth; H = innerHeight; renderer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); lastKey = ''; });
+    }
+    window.addEventListener('resize', onResize);
+    // ปุ่มซูม (สำหรับคนที่ใช้สองนิ้วถ่างจอไม่ถนัด): ขยายดูวัตถุใกล้ ๆ ให้ชัดขึ้น
+    const zb = document.createElement('div'); zb.id = 'zoom3d';
+    zb.innerHTML = '<button data-z="0.75" aria-label="ซูมเข้า">＋</button><button data-z="1.33" aria-label="ซูมออก">－</button><button data-z="0" aria-label="มุมเดิม">⟲</button>';
+    document.body.appendChild(zb);
+    zb.querySelectorAll('button').forEach((b) => b.onclick = (e) => {
+      e.stopPropagation(); const k = +b.dataset.z;
+      if (!k) { if (lastObj) fit(lastObj); return; }
+      touched = true;
+      const off = camera.position.clone().sub(controls.target).multiplyScalar(k);
+      if (off.length() < controls.minDistance || off.length() > controls.maxDistance) return;
+      fly = { t0: performance.now(), d: 280, p0: camera.position.clone(), p1: controls.target.clone().add(off), t0v: controls.target.clone(), t1: controls.target.clone() };
+    });
+    let Rc = null, Rt = 0;
+    let lastNow = performance.now();
+    function frame() {
+      const now = performance.now(), fdt = Math.min(0.05, (now - lastNow) / 1000); lastNow = now;
+      for (let i = 0; i < dustN; i++) { dustPos[i * 3 + 1] += dustSp[i] * fdt; if (dustPos[i * 3 + 1] > 2.2) dustPos[i * 3 + 1] = 0; }
+      if (dustN) dustGeo.attributes.position.needsUpdate = true;
+      if (fly) { const k = Math.min(1, (now - fly.t0) / fly.d), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        camera.position.lerpVectors(fly.p0, fly.p1, e); controls.target.lerpVectors(fly.t0v, fly.t1, e); if (k >= 1) fly = null; }
+      if (!Rc || now - Rt > 300) { Rc = freeRect(); Rt = now; }
+      const R = Rc, key = [R.l, R.t, R.r, R.b, W, H].map(Math.round).join(',');
+      if (key !== lastKey) {
+        const first = lastKey === ''; lastKey = key;
+        camera.setViewOffset(W, H, W / 2 - (R.l + R.r) / 2, H / 2 - (R.t + R.b) / 2, W, H);
+        if (!first && lastObj && !touched) { clearTimeout(refitT); refitT = setTimeout(() => { if (!touched) fit(lastObj); }, 250); }
+      }
+      controls.update();
+    }
+    const hint = $('hint3d'); hint.style.display = 'block'; hint.style.opacity = 1;
+    setTimeout(() => { hint.style.opacity = 0; }, 3500); setTimeout(() => { hint.style.display = 'none'; }, 4600);
+    renderer.domElement.addEventListener('pointerdown', () => { Sound.init(); }, { passive: true });
+    return { renderer, scene, camera, controls, anchor, fit, frame };
+  }
+
+  // ---------- เก็บไฟล์ไว้ในเครื่อง ให้เปิดได้แม้เน็ตอ่อน ----------
+  function registerSW(path, scope) {
+    if (!('serviceWorker' in navigator) || location.protocol !== 'https:') return;
+    window.addEventListener('load', () => { navigator.serviceWorker.register(path, { scope }).catch(() => {}); });
+  }
+
+  return { inApp, isIOS, isAndroid, camOK, get lite() { return lite; }, onSlow, toast, tick, applyLite, speak, stopSpeak, sayable, openSheet, setupStart, camFailed, afterStart, make3D, registerSW, pop };
+})();
+window.__sayable = KIT.sayable;   // ใช้ทดสอบการอ่านสมการ
+
+async function start() {
+  $('startBtn').disabled = true;
+  Sound.init();
+  $('startMsg').style.color = '#9fb4d8';
+  $('startMsg').textContent = 'กำลังเปิดกล้องและโหลดภาพ marker...';
+  try { await Promise.race([document.fonts.load('700 84px Sarabun'), new Promise((r) => setTimeout(r, 1500))]); } catch (e) {}
+  let MindARThree;
+  try { ({ MindARThree } = await import('mindar-image-three')); }
+  catch (e) { $('startBtn').disabled = false; $('startMsg').style.color = ''; $('startMsg').textContent = 'โหลดระบบกล้อง AR ไม่สำเร็จ (เน็ตอาจช้า) กดลองใหม่ หรือใช้ปุ่มสีฟ้า'; KIT.camFailed(); console.error(e); return; }
+  const mindar = new MindARThree({ container: $('ar'), imageTargetSrc: './targets.mind', maxTrack: 1, uiScanning: 'no', filterMinCF: 0.0001, filterBeta: 0.001, warmupTolerance: 3, missTolerance: 10 });
+  const { renderer, scene, camera } = mindar;
+  KIT.applyLite(renderer);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(0.5, 1, 1); scene.add(sun);
+
+  const anchor = mindar.addAnchor(0);
+  const base = new THREE.Group(); base.rotation.x = Math.PI / 2; anchor.group.add(base);   // ตั้งขึ้นจากบัตรที่วางราบบนโต๊ะ
+  const builders = BUILDERS;
+  builders.forEach((b, i) => { const r = new THREE.Group(); base.add(r); roots[i] = r; scenes[i] = b(r); });
+  anchor.onTargetFound = () => { KIT.pop(base); $('chip').classList.add('found'); $('chipText').textContent = 'พบบัตรแล้ว · ' + MODE_NAMES[current].split(' · ')[0]; };
+  anchor.onTargetLost = () => { $('chip').classList.remove('found'); $('chipText').textContent = IDLE_TEXT; };
+
+  try { await mindar.start(); } catch (err) {
+    $('startBtn').disabled = false; $('startMsg').style.color = '';
+    $('startMsg').textContent = 'เปิดกล้องไม่ได้ ตรวจว่าเปิดผ่านลิงก์ https และกดอนุญาตให้ใช้กล้องแล้ว จากนั้นลองใหม่'; KIT.camFailed();
+    console.error(err); return;
+  }
+  $('start').style.display = 'none';
+  KIT.afterStart();
+  $('chip').style.display = 'flex'; $('slowBtn').style.display = 'block'; $('soundBtn').style.display = 'block';
+  $('panel').style.display = 'flex';
+  setMode(0);
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const raw = clock.getDelta(); KIT.tick(raw, renderer);
+    const dt = Math.min(raw, 0.05) * timeScale * fxStep(Math.min(raw, 0.05));
+    stepTweens(dt); scenes[current].update(dt);
+    renderer.render(scene, camera); updateLabels(camera, renderer); fxAfterRender(renderer);
+  });
+  window.addEventListener('resize', () => scenes[current] && scenes[current].onShow());
+}
+$('startBtn').onclick = start;
+KIT.setupStart({ names: MODE_NAMES, getCur: () => current, scenes, know: KNOW, formulas: FORMULAS, start3D });
+KIT.registerSW('./sw.js', './');
+</script>
+</body>
+</html>
